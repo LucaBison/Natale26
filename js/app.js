@@ -99,28 +99,39 @@ function home(why) {
   status('');
   busy(false);
   const code = location.hash.slice(1);
-  const invited = /^\d{4}$/.test(code);
-  $('invite').hidden = $('join-only').hidden = !invited;
-  $('both').hidden = invited;
-  $('invite').textContent = `Ti hanno invitato nella stanza ${code}.`;
-  if (invited) $('code').value = code;
-  const saved = savedRoom();
-  $('resume').hidden = !saved || invited;
-  if (saved) $('resume').textContent = `Riprendi la stanza ${saved.code}`;
+  if (/^\d{4}$/.test(code)) { // aperto da un link o da un QR
+    $('code').value = code;
+    setMode('join');
+  } else setMode(mode());
   $('name').value ||= remember.name;
   $('home-error').hidden = true;
   if (why) fail(why);
   show('home');
 }
 
-function busy(on, label) {
-  for (const b of $('enter').querySelectorAll('button')) {
-    b.disabled = on;
-    b.dataset.label ??= b.textContent;
-    if (!on && b.id !== 'resume') b.textContent = b.dataset.label;
-  }
-  if (on && label) label[0].textContent = label[1];
+const mode = () => $('enter').elements.mode.value;
+
+function setMode(m) {
+  $('enter').elements.mode.value = m;
+  $('create-fields').hidden = m !== 'create';
+  $('join-fields').hidden = m !== 'join';
+  $('go').textContent = m === 'join' ? 'Entra nella stanza' : 'Crea una stanza';
+  const saved = savedRoom();
+  $('resume').hidden = !saved || m !== 'create';
+  if (saved) $('resume').textContent = `Riprendi la stanza ${saved.code}`;
 }
+for (const r of $('enter').elements.mode) {
+  r.addEventListener('change', () => { $('home-error').hidden = true; setMode(mode()); });
+}
+
+function busy(on, button, label) {
+  for (const b of $('enter').querySelectorAll('button, input')) b.disabled = on;
+  if (on) button.textContent = label;
+}
+
+/** Il codice resta nell'indirizzo: se si ricarica la pagina si ritrova. */
+const setHash = (code) =>
+  history.replaceState(null, '', location.pathname + location.search + (code ? `#${code}` : ''));
 
 const callbacks = {
   onView: render,
@@ -141,23 +152,21 @@ $('enter').addEventListener('submit', (e) => {
   e.preventDefault();
   if (session) return;
   $('home-error').hidden = true;
-  const invited = $('both').hidden;
-  // Con Invio dalla tastiera il browser sceglie il primo pulsante, anche se nascosto.
-  const tappedButton = e.submitter?.offsetParent ? e.submitter : null;
-  const go = tappedButton?.dataset.go ?? (invited || $('code').value ? 'join' : 'create');
-  const button = tappedButton ?? [...$('enter').querySelectorAll(`[data-go=${go}]`)].find((b) => b.offsetParent);
+  const go = mode();
   const name = clean($('name').value, RULES.maxName);
   const code = $('code').value.trim();
   if (!name) { fail('name'); $('name').focus(); return; }
   remember.name = name;
   if (go === 'join') {
     if (!/^\d{4}$/.test(code)) { fail('code'); $('code').focus(); return; }
-    busy(true, [button, 'Entro…']);
+    setHash(code);
+    busy(true, $('go'), 'Entro…');
     join(code, name);
   } else {
     const writeMs = writeTime($('time').value);
     if (!writeMs) { fail('time'); $('time').focus(); return; }
-    busy(true, [button, 'Apro la stanza…']);
+    setHash('');
+    busy(true, $('go'), 'Apro la stanza…');
     host(name, { writeMs });
   }
 });
@@ -168,15 +177,10 @@ for (const b of document.querySelectorAll('[data-step-by]')) {
     $('time').value = Math.min(RULES.maxWrite, Math.max(RULES.minWrite, next));
   });
 }
-$('no-invite').addEventListener('click', () => {
-  history.replaceState(null, '', location.pathname + location.search);
-  $('code').value = '';
-  home();
-});
 $('resume').addEventListener('click', () => {
   const saved = savedRoom();
   if (!saved) return home();
-  busy(true, [$('resume'), 'Riapro la stanza…']);
+  busy(true, $('resume'), 'Riapro la stanza…');
   host(remember.name, { saved });
 });
 addEventListener('hashchange', () => { if (!session) home(); });
@@ -185,7 +189,7 @@ for (const b of document.querySelectorAll('.leave')) {
   b.addEventListener('click', () => {
     if (session?.isHost && !confirm('Se esci, la stanza si chiude per tutti. Vuoi uscire?')) return;
     session?.leave();
-    history.replaceState(null, '', location.pathname + location.search);
+    setHash('');
     $('code').value = '';
     home();
   });
@@ -502,10 +506,12 @@ const seat = remember.seat;
 const saved = savedRoom();
 home();
 if (seat?.host && saved?.code === seat.code) {
-  busy(true, [$('resume'), 'Riapro la stanza…']);
+  busy(true, $('resume'), 'Riapro la stanza…');
   host(seat.name, { saved });
-} else if (seat && !seat.host) {
-  busy(true);
+} else if (seat && !seat.host && ['', `#${seat.code}`].includes(location.hash)) {
+  $('code').value = seat.code;
+  setMode('join');
+  busy(true, $('go'), 'Entro…');
   join(seat.code, seat.name);
 }
 window.addEventListener('pagehide', () => { if (view?.phase === 'end' && session?.isHost) forgetRoom(); });

@@ -13,7 +13,7 @@
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=7">
+  <link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -25,29 +25,28 @@
         <p class="lead">Cinque lettere in mano, pochi secondi per rispondere. Vince chi resta senza carte.</p>
 
         <form id="enter" novalidate>
-          <p id="invite" class="invite" hidden></p>
-          <label for="name">Il tuo nome</label>
-          <input id="name" class="field" maxlength="14" autocomplete="nickname" autocapitalize="words" enterkeyhint="go">
-
-          <div id="join-only" hidden>
-            <button class="btn btn-white" type="submit" data-go="join">Entra nella stanza</button>
-            <button class="link" type="button" id="no-invite">Crea invece una stanza tua</button>
+          <div class="tabs" role="radiogroup" aria-label="Cosa vuoi fare">
+            <input type="radio" name="mode" id="mode-create" value="create" checked>
+            <label for="mode-create">Nuova stanza</label>
+            <input type="radio" name="mode" id="mode-join" value="join">
+            <label for="mode-join">Ho un codice</label>
           </div>
 
-          <div id="both">
+          <div id="join-fields" hidden>
+            <label for="code">Codice della stanza</label>
+            <input id="code" class="field code-field" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="0000" enterkeyhint="go">
+          </div>
+          <label for="name">Il tuo nome</label>
+          <input id="name" class="field" maxlength="14" autocomplete="nickname" autocapitalize="words" enterkeyhint="go">
+          <div id="create-fields">
             <label for="time">Secondi per rispondere</label>
             <div class="row stepper">
               <button class="btn btn-line" type="button" data-step-by="-5" aria-label="5 secondi in meno">−</button>
               <input id="time" class="field" type="number" inputmode="numeric" min="5" max="60" value="10">
               <button class="btn btn-line" type="button" data-step-by="5" aria-label="5 secondi in più">+</button>
             </div>
-            <button class="btn btn-white" type="submit" data-go="create">Crea una stanza</button>
-            <label for="code">Oppure entra con un codice</label>
-            <div class="row">
-              <input id="code" class="field code-field" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="0000">
-              <button class="btn btn-line" type="submit" data-go="join">Entra</button>
-            </div>
           </div>
+          <button id="go" class="btn btn-white" type="submit">Crea una stanza</button>
           <p id="home-error" class="error" role="alert" hidden></p>
           <button class="btn btn-line" type="button" id="resume" hidden></button>
         </form>
@@ -144,12 +143,12 @@
   <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
   <script type="importmap">
     { "imports": {
-      "./js/relay.js": "./js/relay.js?v=7",
-      "./js/engine.js": "./js/engine.js?v=7",
-      "./js/net.js": "./js/net.js?v=7",
-      "./js/topics.js": "./js/topics.js?v=7"
+      "./js/relay.js": "./js/relay.js?v=8",
+      "./js/engine.js": "./js/engine.js?v=8",
+      "./js/net.js": "./js/net.js?v=8",
+      "./js/topics.js": "./js/topics.js?v=8"
     } }
   </script>
-  <script type="module" src="js/app.js?v=7"></script>
+  <script type="module" src="js/app.js?v=8"></script>
 </body>
 </html>

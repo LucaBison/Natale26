@@ -122,19 +122,23 @@ h1 {
   letter-spacing: -.02em;
   margin-left: -.04em;
 }
-.home .lead { margin-block: 1.25rem 1.75rem; max-width: 26rem; }
+.home .lead { margin-block: 1rem 1.25rem; max-width: 26rem; }
 #enter { display: grid; gap: .6rem; }
 #enter label { font-weight: 700; }
-#both, #join-only { display: grid; gap: .6rem; }
-#both label { margin-top: 1rem; }
-#join-only .link { justify-self: start; }
-.invite { font-size: 1.375rem; font-weight: 800; line-height: 1.2; }
+#create-fields, #join-fields { display: grid; gap: .6rem; }
+#enter > label, #create-fields label { margin-top: .5rem; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #fff; border-radius: .4rem; overflow: hidden; margin-bottom: .5rem; }
+.tabs input { position: absolute; opacity: 0; pointer-events: none; }
+.tabs label { display: grid; place-items: center; min-height: 3.25rem; padding: .3rem .5rem 0; text-align: center; cursor: pointer; }
+#enter .tabs label { font-weight: 800; }
+.tabs input:checked + label { background: #fff; color: var(--blu); }
+.tabs input:focus-visible + label { outline: 3px solid var(--legno); outline-offset: -5px; }
+#go { margin-top: .5rem; }
 .row { display: flex; gap: .6rem; }
 .row .btn { width: auto; flex: 0 0 auto; }
 .stepper .btn { flex: 0 0 4rem; height: 3.5rem; padding: 0 0 .5rem; font-size: 2.75rem; font-weight: 900; line-height: 1; }
 .stepper .field { flex: 1; min-width: 0; height: 3.5rem; padding-block: .3rem 0; text-align: center; font-size: 1.75rem; font-weight: 900; appearance: textfield; -moz-appearance: textfield; }
 .stepper .field::-webkit-inner-spin-button { appearance: none; margin: 0; }
-#both .stepper { margin-bottom: .4rem; }
 .code-field { font-weight: 900; font-size: 1.5rem; letter-spacing: .12em; }
 .home-rules { flex: 1; padding-block: 2.25rem calc(2.5rem + env(safe-area-inset-bottom)); }
 .home-rules ol { counter-reset: r; margin-block: 1.25rem; display: grid; gap: 1rem; }
