@@ -33,7 +33,7 @@ ul, ol { padding: 0; list-style: none; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--legno); outline-offset: 3px; }
-.paper :focus-visible, .judge :focus-visible { outline-color: var(--rosso); }
+.paper :focus-visible { outline-color: var(--rosso); }
 #table-title:focus { outline: none; }
 
 .screen { min-height: 100dvh; }
@@ -186,8 +186,6 @@ h1 {
 .words .lost .w { color: var(--rosso); text-decoration: line-through .1em; }
 .words .v { justify-self: end; font-weight: 700; white-space: nowrap; }
 .words .by { align-self: center; }
-.contest { min-height: 2.75rem; padding: .3rem .8rem .1rem; background: none; border: 2px solid var(--rosso); border-radius: .4rem; color: var(--rosso); font-weight: 700; }
-.contest:active { background: var(--rosso); color: #fff; }
 .standings { margin-top: .75rem; display: grid; gap: .6rem; }
 .standings li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; font-weight: 700; }
 .standings .off { opacity: .5; }
@@ -246,17 +244,21 @@ h1 {
 .play .card.gone { border-color: rgb(255 255 255 / .5); }
 #force { align-self: start; }
 
-/* ---- contestazione ---- */
-.judge { display: flex; flex-direction: column; background: var(--carta); }
-.judge .col { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: .75rem; padding-block: calc(2rem + env(safe-area-inset-top)) 2rem; }
-#judge-text { font-size: clamp(2.25rem, 11vw, 4rem); text-transform: uppercase; }
-#judge-note { min-height: 2.9em; margin-top: .5rem; }
-#judge-votes { display: grid; grid-template-rows: 1fr 1fr; height: 46dvh; }
-#judge-votes button { border: 0; color: #fff; font-weight: 900; font-size: clamp(2.5rem, 13vw, 4.5rem); padding-top: .12em; line-height: 1; }
-#valid { background: var(--blu); }
-#invalid { background: var(--rosso); padding-bottom: env(safe-area-inset-bottom); }
-#judge-votes button:disabled { opacity: .3; cursor: default; }
-#judge-votes button.chosen { opacity: 1; }
+/* ---- voto ---- */
+#vote-topic { font-size: clamp(1.75rem, 7.6vw, 2.5rem); font-stretch: 88%; margin-bottom: .75rem; }
+.ballot { margin-top: 1rem; }
+.ballot li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .6rem; align-items: center; min-height: 5rem; padding-block: .6rem; border-bottom: 2px solid var(--inchiostro); }
+.ballot .w { font-size: clamp(1.25rem, 5.8vw, 1.75rem); font-weight: 900; line-height: 1.1; text-transform: uppercase; }
+.ballot .note { grid-column: 2 / -1; font-weight: 600; }
+.ballot .mine .w { opacity: .5; }
+.ballot .is-yes .w { color: var(--blu); }
+.ballot .is-no .w { color: var(--rosso); text-decoration: line-through .1em; }
+.ballot button { width: 3.75rem; height: 3.75rem; padding: 0; display: grid; place-items: center; background: #fff; border: 3px solid; border-radius: .5rem; }
+.ballot svg { width: 60%; fill: none; stroke: currentColor; stroke-width: 4.5; stroke-linecap: square; }
+.ballot .no { color: var(--rosso); border-color: var(--rosso); }
+.ballot .yes { color: var(--blu); border-color: var(--blu); }
+.ballot .no[aria-pressed='true'] { background: var(--rosso); color: #fff; }
+.ballot .yes[aria-pressed='true'] { background: var(--blu); color: #fff; }
 
 @media (hover: hover) {
   .btn-white:hover, .btn-blue:hover { filter: brightness(.93); }

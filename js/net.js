@@ -170,15 +170,14 @@ export class HostSession extends Session {
 
   play(id, m, now) {
     if (m?.t === 'ready') this.game.ready(id);
-    else if (m?.t === 'word') this.game.word(id, m.v, now, m.ms);
-    else if (m?.t === 'contest') this.game.contest(id, m.v, now);
-    else if (m?.t === 'judge') this.game.judge(id, m.v);
+    else if (m?.t === 'word') this.game.word(id, m.v);
+    else if (m?.t === 'vote') this.game.vote(id, m.v?.id, m.v?.yes);
   }
 
-  act(t, v, ms) {
+  act(t, v) {
     if (t === 'start') this.game.start();
     else if (t === 'force') this.game.force(Date.now());
-    else this.play(this.id, { t, v, ms }, Date.now());
+    else this.play(this.id, { t, v }, Date.now());
     this.loop();
   }
 
@@ -313,7 +312,7 @@ export class GuestSession extends Session {
     else this.open();
   }
 
-  act(t, v, ms) { if (this.conn?.open) this.conn.send({ t, v, ms }); }
+  act(t, v) { if (this.conn?.open) this.conn.send({ t, v }); }
 
   close() {
     this.closed = true;

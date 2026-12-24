@@ -13,7 +13,7 @@
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=4">
+  <link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -60,10 +60,10 @@
         <ol>
           <li>Ognuno riceve cinque lettere.</li>
           <li>Esce un argomento. Rispondi in pochi secondi con una parola o una frase breve che inizia con una delle tue lettere.</li>
-          <li>Le prime tre risposte diverse scartano la carta. Le altre se la riprendono.</li>
-          <li>Una risposta non ti convince? Contestala: gli altri votano se vale. Se non vale, la carta torna a chi l’ha giocata.</li>
+          <li>Finito il tempo si vota ogni risposta: vale o non vale. Non sai di chi sono, e non puoi votare la tua.</li>
+          <li>Chi ottiene la maggioranza scarta la carta. Gli altri se la riprendono.</li>
         </ol>
-        <p>Si gioca da 3 a 12 persone, ognuno con il suo telefono. In tre passano due risposte invece di tre.</p>
+        <p>Si gioca da 3 a 12 persone, ognuno con il suo telefono.</p>
       </div>
     </section>
   </main>
@@ -127,17 +127,13 @@
     </div>
   </main>
 
-  <main id="judge" class="screen judge" hidden>
+  <main id="vote" class="screen paper" hidden>
     <div class="col">
-      <p id="judge-who" class="lead"></p>
-      <h2 id="judge-text"></h2>
-      <p id="judge-topic" class="lead"></p>
-      <p id="judge-note"></p>
+      <h2 id="vote-topic"></h2>
+      <p>Quali risposte valgono?</p>
+      <ul id="ballot" class="ballot"></ul>
     </div>
-    <div id="judge-votes">
-      <button id="valid" type="button">Vale</button>
-      <button id="invalid" type="button">Non vale</button>
-    </div>
+    <div class="bar"><p id="vote-note" class="bar-note col"></p></div>
   </main>
 
   <noscript><p class="col">Per giocare serve JavaScript attivo.</p></noscript>
@@ -145,12 +141,12 @@
   <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
   <script type="importmap">
     { "imports": {
-      "./js/relay.js": "./js/relay.js?v=4",
-      "./js/engine.js": "./js/engine.js?v=4",
-      "./js/net.js": "./js/net.js?v=4",
-      "./js/topics.js": "./js/topics.js?v=4"
+      "./js/relay.js": "./js/relay.js?v=5",
+      "./js/engine.js": "./js/engine.js?v=5",
+      "./js/net.js": "./js/net.js?v=5",
+      "./js/topics.js": "./js/topics.js?v=5"
     } }
   </script>
-  <script type="module" src="js/app.js?v=4"></script>
+  <script type="module" src="js/app.js?v=5"></script>
 </body>
 </html>
