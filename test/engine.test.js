@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, RULES, checkWord, deal, podiumFor, votesFor, writeTime } from '../js/engine.js';
+import { Game, RULES, checkWord, deal, podiumFor, writeTime } from '../js/engine.js';
 import { TOPICS } from '../js/topics.js';
 
 const setup = (n, hands) => {
@@ -22,7 +22,7 @@ const toWrite = (g, t) => {
   assert.equal(g.s.phase, 'write');
   return t;
 };
-const idOf = (g, text) => g.s.entries.find((e) => e.text === text).id;
+const hands = (g) => g.s.players.map((p) => p.cards.length);
 
 test('si ricevono 5 lettere diverse, al massimo una difficile', () => {
   for (let i = 0; i < 3000; i++) {
@@ -40,58 +40,127 @@ test('la prima lettera decide la carta, accenti compresi', () => {
   assert.equal(checkWord('  ', ['A']).why, 'empty');
 });
 
-test('podio e voti si adattano ai giocatori', () => {
+test('passano in 3, ma qualcuno può sempre restare fuori', () => {
   assert.deepEqual([2, 3, 4, 5, 8].map(podiumFor), [1, 2, 3, 3, 3]);
-  assert.equal(votesFor(2, 2), 1); // in 3
-  assert.equal(votesFor(3, 3), 2); // in 4
-  assert.equal(votesFor(3, 4), 3); // in 5
-  assert.equal(votesFor(3, 0), 0);
 });
 
-test('in 5: le 3 parole più votate scartano, le altre riprendono la carta', () => {
+test('le prime 3 parole scartano la carta e il turno si chiude', () => {
   const g = setup(5);
-  let t = toWrite(g, 100);
-  ['ape', 'bue', 'cane', 'dado', 'edera'].forEach((w, i) => assert.ok(g.word('p' + (i + 1), w, t + i)));
-  g.tick(t + 10);
-  assert.equal(g.s.phase, 'vote');
-  const v = (id, ...w) => g.vote(id, w.map((x) => idOf(g, x)));
-  v('p1', 'bue', 'cane', 'dado');
-  v('p2', 'ape', 'cane', 'dado');
-  v('p3', 'ape', 'dado');
-  v('p4', 'ape', 'cane');
-  v('p5', 'ape', 'cane', 'dado');
-  g.tick(t + 20);
+  const t = toWrite(g, 0);
+  assert.ok(g.word('p4', 'dado', t + 2000));
+  assert.ok(g.word('p2', 'bue', t + 2500));
+  g.tick(t + 2600);
+  assert.equal(g.view('p1', t).places, 1);
+  assert.ok(g.word('p5', 'edera', t + 3000));
+  g.tick(t + 3000 + RULES.settleMs - 1);
+  assert.equal(g.s.phase, 'write');
+  g.tick(t + 3000 + RULES.settleMs);
   assert.equal(g.s.phase, 'result');
-  assert.deepEqual(g.s.players.map((p) => p.cards.length), [4, 5, 4, 4, 5]);
-  assert.ok(!g.player('p1').cards.includes('A'));
-  assert.ok(g.player('p2').cards.includes('B'));
+  assert.deepEqual(hands(g), [5, 4, 5, 4, 4]);
+  assert.ok(!g.player('p4').cards.includes('D'));
 });
 
-test('non si vota la propria parola né più del consentito', () => {
-  const g = setup(5);
+test('chi arriva quarto riprende la carta', () => {
+  const g = setup(4);
   const t = toWrite(g, 0);
-  ['ape', 'bue', 'cane', 'dado', 'edera'].forEach((w, i) => g.word('p' + (i + 1), w, t + i));
+  ['ape', 'bue', 'cane', 'dado'].forEach((w, i) => g.word('p' + (i + 1), w, t + 1000 + i));
+  g.tick(t + 1010);
+  assert.deepEqual(g.s.entries.map((e) => [e.text, e.win]), [['ape', true], ['bue', true], ['cane', true], ['dado', false]]);
+  assert.deepEqual(hands(g), [4, 4, 4, 5]);
+  assert.ok(g.player('p4').cards.includes('D'));
+});
+
+test('conta il tempo sul telefono di chi scrive, ma non si può barare oltre il ritardo ammesso', () => {
+  const g = setup(4);
+  const t = toWrite(g, 0);
+  g.word('p1', 'ape', t + 3000, 3000);
+  g.word('p2', 'bue', t + 3100, 3100);
+  g.word('p3', 'cane', t + 3200, 3200);
+  g.word('p4', 'dado', t + 3600, 2900); // scritta prima, arrivata dopo
+  g.tick(t + 3600);
+  assert.deepEqual(g.s.entries.map((e) => e.text), ['dado', 'ape', 'bue', 'cane']);
+  assert.deepEqual(hands(g), [4, 4, 5, 4]);
+  const h = setup(3);
+  const u = toWrite(h, 0);
+  h.word('p1', 'ape', u + 5000, -9999);
+  assert.equal(h.player('p1').at, u + 5000 - RULES.lagMs);
+  h.word('p2', 'bue', u + 5000, 99999);
+  assert.equal(h.player('p2').at, u + 5000);
+});
+
+test('valgono solo risposte diverse, e chi ripete può riprovare', () => {
+  const g = setup(4);
+  const t = toWrite(g, 0);
+  assert.ok(g.word('p1', 'Caffè nero', t + 100));
+  assert.equal(g.word('p2', 'caffe  nero!', t + 200), false);
+  assert.deepEqual(g.view('p2', t).me.refused, { word: 'caffe nero!', n: 1 });
+  assert.equal(g.view('p2', t).places, 2);
+  assert.ok(g.word('p2', 'bue', t + 300));
+  assert.ok(g.word('p3', 'ape', t + 400));
+  g.tick(t + 400 + RULES.settleMs);
+  assert.deepEqual(hands(g), [4, 4, 4, 5]);
+});
+
+const played = (n, hand) => {
+  const g = setup(n, hand);
+  const t = toWrite(g, 0);
+  ['ape', 'bue', 'cane', 'dado', 'edera'].slice(0, n).forEach((w, i) => g.word('p' + (i + 1), w, t + i));
   g.tick(t + 10);
-  g.vote('p1', ['ape', 'bue', 'cane', 'dado', 'edera'].map((w) => idOf(g, w)));
-  assert.equal(g.player('p1').voted.length, 3);
-  assert.ok(!g.player('p1').voted.includes(idOf(g, 'ape')));
+  return [g, t + 10];
+};
+
+test('contestazione: a maggioranza la carta torna e passa la quarta risposta', () => {
+  const [g, t] = played(5);
+  assert.deepEqual(hands(g), [4, 4, 4, 5, 5]);
+  assert.equal(g.contest('p1', 'r0', t), false); // la propria
+  assert.equal(g.contest('p2', 'r3', t), false); // non è passata
+  assert.ok(g.contest('p5', 'r0', t));
+  assert.equal(g.s.phase, 'contest');
+  assert.equal(g.view('p1', t).contest.mine, true);
+  assert.equal(g.judge('p1', true), false); // l'autore non vota
+  assert.equal(g.judge('p5', true), false); // chi contesta ha già votato
+  g.judge('p2', false);
+  g.judge('p3', true);
+  g.tick(t + 1);
+  assert.equal(g.s.phase, 'contest');
+  g.judge('p4', false);
+  g.tick(t + 2);
+  assert.equal(g.s.phase, 'result');
+  const e = g.view('p1', t).entries[0];
+  assert.deepEqual([e.void, e.no, e.yes, e.win], [true, 3, 1, false]);
+  assert.deepEqual(hands(g), [5, 4, 4, 4, 5]);
+  assert.equal(g.contest('p5', 'r0', t), false); // una volta sola
 });
 
-test('a parità di voti passa chi ha scritto prima', () => {
-  const g = setup(3);
-  const t = toWrite(g, 0);
-  g.word('p1', 'ape', t + 300);
-  g.word('p2', 'bue', t + 100);
-  g.word('p3', 'cane', t + 200);
-  g.tick(t + 301);
-  g.vote('p1', [idOf(g, 'bue')]);
-  g.vote('p2', [idOf(g, 'cane')]);
-  g.vote('p3', [idOf(g, 'ape')]);
-  g.tick(t + 400);
-  assert.deepEqual(g.s.entries.map((e) => [e.text, e.win]), [['bue', true], ['cane', true], ['ape', false]]);
+test('contestazione: in parità, o con un solo voto contrario, la risposta vale', () => {
+  const [g, t] = played(5);
+  g.contest('p5', 'r0', t);
+  g.judge('p2', false); g.judge('p3', true); g.judge('p4', true);
+  g.tick(t + 1);
+  assert.deepEqual(hands(g), [4, 4, 4, 5, 5]);
+  g.contest('p5', 'r1', t);
+  const late = t + RULES.contestMs + RULES.graceMs;
+  alive(g, late);
+  g.tick(late);
+  assert.equal(g.s.phase, 'result');
+  assert.equal(g.s.entries[1].win, true);
 });
 
-test('scaduto il tempo si vota lo stesso, e chi non ha scritto tiene le carte', () => {
+test('una vittoria contestata si annulla', () => {
+  const [g, t] = played(3, [['A'], ['B', 'C'], ['C', 'D']]);
+  assert.equal(g.s.phase, 'result');
+  assert.deepEqual(hands(g), [0, 1, 2]);
+  ['p1', 'p2'].forEach((p) => g.ready(p));
+  g.contest('p3', 'r0', t);
+  g.judge('p2', false);
+  g.tick(t + 1);
+  assert.deepEqual(hands(g), [1, 1, 1]); // passa anche la terza
+  ['p1', 'p2', 'p3'].forEach((p) => g.ready(p));
+  g.tick(t + 2);
+  assert.equal(g.s.phase, 'count');
+});
+
+test('scaduto il tempo passa chi ha scritto, gli altri tengono le carte', () => {
   const g = setup(4);
   let t = toWrite(g, 0);
   g.word('p1', 'ape', t + 50);
@@ -99,16 +168,11 @@ test('scaduto il tempo si vota lo stesso, e chi non ha scritto tiene le carte', 
   t += RULES.writeMs + RULES.graceMs;
   alive(g, t);
   g.tick(t);
-  assert.equal(g.s.phase, 'vote');
-  g.vote('p2', [idOf(g, 'ape')]);
-  g.vote('p3', []);
-  g.vote('p4', []);
-  g.tick(t + 1);
   assert.equal(g.s.phase, 'result');
-  assert.deepEqual(g.s.players.map((p) => p.cards.length), [4, 5, 5, 5]);
+  assert.deepEqual(hands(g), [4, 5, 5, 5]);
 });
 
-test('se nessuno scrive si salta il voto', () => {
+test('se nessuno scrive restano tutte le carte', () => {
   const g = setup(3);
   let t = toWrite(g, 0);
   t += RULES.writeMs + RULES.graceMs;
@@ -116,23 +180,7 @@ test('se nessuno scrive si salta il voto', () => {
   g.tick(t);
   assert.equal(g.s.phase, 'result');
   assert.equal(g.s.entries.length, 0);
-});
-
-test('stessa parola: gli autori la condividono', () => {
-  const g = setup(4);
-  const t = toWrite(g, 0);
-  g.word('p1', 'Ape', t + 1);
-  g.word('p2', 'apè', t + 2);
-  g.word('p3', 'cane', t + 3);
-  g.word('p4', 'dado', t + 4);
-  g.tick(t + 5);
-  assert.equal(g.s.entries.length, 3);
-  g.vote('p1', [idOf(g, 'Ape')]); // propria: ignorata
-  g.vote('p2', []);
-  g.vote('p3', [idOf(g, 'Ape')]);
-  g.vote('p4', []);
-  g.tick(t + 6);
-  assert.deepEqual(g.s.players.map((p) => p.cards.length), [4, 4, 5, 5]);
+  assert.deepEqual(hands(g), [5, 5, 5]);
 });
 
 test('vince chi finisce le carte, poi si può rigiocare', () => {
@@ -142,12 +190,11 @@ test('vince chi finisce le carte, poi si può rigiocare', () => {
   g.word('p2', 'bue', t + 1);
   g.word('p3', 'cane', t + 2);
   g.tick(t + 3);
-  g.vote('p1', []);
-  g.vote('p2', [idOf(g, 'ape')]);
-  g.vote('p3', [idOf(g, 'ape')]);
+  assert.equal(g.s.phase, 'result'); // si può ancora contestare
+  ['p1', 'p2', 'p3'].forEach((p) => g.ready(p));
   g.tick(t + 4);
   assert.equal(g.s.phase, 'end');
-  assert.equal(g.player('p1').cards.length, 0);
+  assert.deepEqual(hands(g), [0, 1, 2]);
   assert.ok(g.start());
   assert.ok(g.s.players.every((p) => p.cards.length === 5));
 });
@@ -165,7 +212,7 @@ test('chi cade non blocca il turno e rientra con le sue carte', () => {
   assert.deepEqual(g.join('intruso', 'G1', t), { error: 'taken' });
 });
 
-test('le parole altrui e gli autori restano segreti fino al risultato', () => {
+test('le parole altrui restano segrete fino al risultato', () => {
   const g = setup(4);
   const t = toWrite(g, 0);
   g.word('p1', 'ape', t);
@@ -173,7 +220,7 @@ test('le parole altrui e gli autori restano segreti fino al risultato', () => {
   ['bue', 'cane', 'dado'].forEach((w, i) => g.word('p' + (i + 2), w, t));
   g.tick(t + 1);
   const seen = g.view('p2', t).entries.find((e) => e.text === 'ape');
-  assert.deepEqual(Object.keys(seen), ['id', 'text', 'mine']);
+  assert.deepEqual([seen.by, seen.mine, seen.win], ['G0', false, true]);
 });
 
 test('si gioca solo da 3 in su e nessun argomento è doppio', () => {
@@ -199,6 +246,8 @@ test('chi crea la stanza sceglie il tempo per scrivere', () => {
   g.tick(t + 20_000 + RULES.graceMs);
   assert.equal(g.s.phase, 'result');
   // Una stanza salvata prima di questa opzione resta a dieci secondi.
-  const { writeMs, ...old } = g.s;
-  assert.equal(new Game({ code: '1', topics: TOPICS, state: old }).s.writeMs, RULES.writeMs);
+  const { writeMs, contest, ...old } = g.s;
+  const back = new Game({ code: '1', topics: TOPICS, state: { ...old, phase: 'vote' } });
+  assert.equal(back.s.writeMs, RULES.writeMs);
+  assert.equal(back.s.phase, 'deal');
 });

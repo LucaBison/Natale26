@@ -6,12 +6,15 @@ export const RULES = {
   minWrite: 5, // secondi
   maxWrite: 60,
   graceMs: 1_200, // margine per le parole ancora in viaggio sulla rete
+  settleMs: 700, // idem, quando i posti sono finiti
+  lagMs: 1_500, // ritardo di rete massimo che si riconosce a chi scrive
   countMs: 3_000, // 3, 2, 1
-  voteMs: 30_000,
-  podium: 3, // parole che passano a ogni turno
+  podium: 3, // risposte diverse che passano a ogni turno
+  contestMs: 20_000, // tempo per giudicare una risposta contestata
+  contestMin: 2, // «non valida» che servono almeno, oltre alla maggioranza
   minPlayers: 3,
   maxPlayers: 12,
-  maxWord: 24,
+  maxWord: 40,
   maxName: 14,
 };
 
@@ -33,7 +36,10 @@ export function initial(text) {
   return m ? m[0] : '';
 }
 
-/** La prima lettera della parola decide quale carta si gioca. */
+/** Due risposte sono uguali se cambiano solo maiuscole, accenti, spazi o punteggiatura. */
+const same = (a, b) => key(a).replace(/[^A-Z0-9]/g, '') === key(b).replace(/[^A-Z0-9]/g, '');
+
+/** La prima lettera della risposta decide quale carta si gioca. */
 export function checkWord(text, cards) {
   const word = clean(text, RULES.maxWord);
   const letter = initial(word);
@@ -73,12 +79,8 @@ export function writeTime(value) {
   return Number.isInteger(s) && s >= RULES.minWrite && s <= RULES.maxWrite ? s * 1000 : null;
 }
 
-/** Quante parole passano: 3, ma almeno un giocatore deve poter restare fuori. */
+/** Quante risposte passano: le prime 3, ma almeno un giocatore deve poter restare fuori. */
 export const podiumFor = (players) => Math.min(RULES.podium, Math.max(1, players - 1));
-
-/** Quanti voti ha chi può scegliere fra `options` parole altrui. */
-export const votesFor = (podium, options) =>
-  options === 0 ? 0 : Math.min(podium, Math.max(1, options - 1));
 
 export class Game {
   constructor({ code, topics, writeMs = RULES.writeMs, rng = Math.random, state = null }) {
@@ -86,9 +88,11 @@ export class Game {
     this.topics = topics;
     this.s = state ?? {
       code, writeMs, phase: 'lobby', round: 0, topic: '', deadline: 0,
-      players: [], entries: [], podium: 0, deck: [], seat: 0,
+      players: [], entries: [], podium: 0, from: 0, closeAt: 0, contest: null, deck: [], seat: 0,
     };
+    // Stanze salvate da una versione precedente del gioco.
     this.s.writeMs ??= RULES.writeMs;
+    if (state && !('contest' in state)) Object.assign(this.s, { from: 0, closeAt: 0, contest: null, deck: [], entries: [], phase: state.phase === 'lobby' ? 'lobby' : 'deal' });
     this.dirty = true;
   }
 
@@ -101,11 +105,11 @@ export class Game {
   join(secret, rawName, now, host = false) {
     const name = clean(rawName, RULES.maxName);
     if (!name) return { error: 'name' };
-    const same = this.s.players.find((p) => key(p.name) === key(name));
+    const twin = this.s.players.find((p) => key(p.name) === key(name));
     let p = this.s.players.find((q) => q.secret === secret);
-    if (!p && same) {
-      if (same.on) return { error: 'taken' };
-      p = same;
+    if (!p && twin) {
+      if (twin.on) return { error: 'taken' };
+      p = twin;
       p.secret = secret;
     }
     if (!p) {
@@ -154,26 +158,65 @@ export class Game {
 
   /** L'host parte anche se manca qualcuno. */
   force(now) {
-    if (['deal', 'result'].includes(this.s.phase)) this.#count(now);
+    if (['deal', 'result'].includes(this.s.phase)) this.#proceed(now);
   }
 
-  word(id, text, now) {
+  /**
+   * `ms` è il tempo misurato sul telefono di chi scrive, da quando ha visto l'argomento:
+   * così una rete lenta non fa perdere il posto.
+   */
+  word(id, text, now, ms = NaN) {
     const p = this.player(id);
     if (!p || this.s.phase !== 'write' || p.word) return false;
     const c = checkWord(text, p.cards);
     if (!c.ok) return false;
-    Object.assign(p, { word: c.word, letter: c.letter, at: now });
+    if (this.#written().some((q) => same(q.word, c.word))) {
+      p.refused = { word: c.word, n: (p.refused?.n ?? 0) + 1 };
+      return !(this.dirty = true);
+    }
+    const claimed = Number.isFinite(ms) ? this.s.from + ms : now;
+    const at = Math.min(now, Math.max(claimed, now - RULES.lagMs, this.s.from));
+    Object.assign(p, { word: c.word, letter: c.letter, at });
+    if (this.#written().length >= this.s.podium && !this.s.closeAt) this.s.closeAt = now + RULES.settleMs;
     return (this.dirty = true);
   }
 
-  vote(id, ids) {
-    const p = this.player(id);
-    if (!p || this.s.phase !== 'vote' || p.voted || !Array.isArray(ids)) return false;
-    const options = this.#options(id).map((e) => e.id);
-    p.voted = [...new Set(ids)]
-      .filter((e) => options.includes(e))
-      .slice(0, votesFor(this.s.podium, options.length));
+  // ---- contestazioni ----------------------------------------------------
+
+  /** Chi contesta una risposta che è passata apre il giudizio di tutti gli altri. */
+  contest(id, entryId, now) {
+    const e = this.s.entries.find((x) => x.id === entryId);
+    if (this.s.phase !== 'result' || !this.player(id)?.on) return false;
+    if (!e?.win || e.contested || e.by === id) return false;
+    this.s.contest = { entry: e.id, by: id, votes: { [id]: false } };
+    this.#go('contest', now + RULES.contestMs);
+    return true;
+  }
+
+  judge(id, valid) {
+    const c = this.s.contest;
+    if (this.s.phase !== 'contest' || !this.player(id) || id in c.votes) return false;
+    if (this.#contested().by === id) return false;
+    c.votes[id] = !!valid;
     return (this.dirty = true);
+  }
+
+  #contested() { return this.s.entries.find((e) => e.id === this.s.contest.entry); }
+
+  /** In parità la risposta resta valida. */
+  #verdict() {
+    const e = this.#contested();
+    const votes = Object.values(this.s.contest.votes);
+    e.contested = true;
+    e.yes = votes.filter((v) => v).length;
+    e.no = votes.length - e.yes;
+    e.void = e.no > e.yes && e.no >= RULES.contestMin;
+    this.s.contest = null;
+    this.#settle();
+  }
+
+  #written() {
+    return this.s.players.filter((p) => p.word).sort((a, b) => a.at - b.at);
   }
 
   // ---- orologio ---------------------------------------------------------
@@ -185,15 +228,26 @@ export class Game {
     const { phase, deadline } = this.s;
     const on = this.on;
     if (phase === 'deal' || phase === 'result') {
-      if (on.length && on.every((p) => p.ready)) this.#count(now);
+      if (on.length && on.every((p) => p.ready)) this.#proceed(now);
     } else if (phase === 'count') {
-      if (now >= deadline) this.#go('write', now + this.s.writeMs);
+      if (now >= deadline) {
+        this.s.from = now;
+        this.#go('write', now + this.s.writeMs);
+      }
     } else if (phase === 'write') {
-      if (now >= deadline + RULES.graceMs || on.every((p) => p.word)) this.#openVote(now);
-    } else if (phase === 'vote') {
-      const done = on.every((p) => p.voted || !this.#options(p.id).length);
-      if (now >= deadline + RULES.graceMs || done) this.#closeVote();
+      const full = this.s.closeAt && now >= this.s.closeAt;
+      if (full || now >= deadline + RULES.graceMs || on.every((p) => p.word)) this.#close();
+    } else if (phase === 'contest') {
+      const author = this.#contested().by;
+      const done = on.every((p) => p.id === author || p.id in this.s.contest.votes);
+      if (done || now >= deadline + RULES.graceMs) this.#verdict();
     }
+  }
+
+  /** Si vince solo adesso: fino a qui una risposta si può ancora contestare. */
+  #proceed(now) {
+    if (this.s.phase === 'result' && this.s.players.some((p) => !p.cards.length)) this.#go('end');
+    else this.#count(now);
   }
 
   #go(phase, deadline = 0) {
@@ -207,44 +261,41 @@ export class Game {
     this.s.topic = this.topics[this.s.deck.pop()];
     this.s.round++;
     this.s.entries = [];
+    this.s.closeAt = 0;
+    this.s.podium = podiumFor(this.on.length);
     for (const p of this.s.players) Object.assign(p, blank());
     this.#go('count', now + RULES.countMs);
   }
 
-  #options(id) {
-    return this.s.entries.filter((e) => !e.authors.includes(id));
+  #close() {
+    for (const p of this.s.players) p.hand = p.cards;
+    this.s.entries = this.#written().map((p, i) => ({
+      id: 'r' + i, text: p.word, letter: p.letter, by: p.id, ms: p.at - this.s.from,
+    }));
+    this.#settle();
   }
 
-  #openVote(now) {
-    // Due giocatori con la stessa parola la condividono: passano o tornano insieme.
-    const byWord = new Map();
-    for (const p of this.s.players.filter((q) => q.word)) {
-      const k = key(p.word);
-      const e = byWord.get(k) ?? { text: p.word, letter: p.letter, authors: [], at: p.at, votes: 0, win: false };
-      e.authors.push(p.id);
-      e.at = Math.min(e.at, p.at);
-      byWord.set(k, e);
+  /** Le prime risposte valide scartano la carta, le altre la riprendono. */
+  #settle() {
+    let places = this.s.podium;
+    for (const e of this.s.entries) {
+      e.win = !e.void && places-- > 0;
+      const p = this.player(e.by);
+      if (p) p.cards = e.win ? p.hand.filter((c) => c !== e.letter) : p.hand;
     }
-    this.s.entries = shuffle(byWord.values(), this.rng).map((e, i) => ({ id: 'w' + i, ...e }));
-    this.s.podium = podiumFor(this.on.length);
-    if (this.s.entries.length) this.#go('vote', now + RULES.voteMs);
-    else this.#closeVote();
+    for (const p of this.s.players) p.ready = false;
+    this.#go('result');
   }
 
-  #closeVote() {
-    const { entries, players, podium } = this.s;
-    for (const p of players) for (const id of p.voted ?? []) entries.find((e) => e.id === id).votes++;
-    // A parità di voti passa chi ha scritto prima. Senza voti non si passa mai.
-    entries.sort((a, b) => b.votes - a.votes || a.at - b.at);
-    entries.forEach((e, i) => { e.win = i < podium && e.votes > 0; });
-    for (const e of entries.filter((x) => x.win)) {
-      for (const id of e.authors) {
-        const p = this.player(id);
-        p.cards = p.cards.filter((c) => c !== e.letter);
-      }
-    }
-    for (const p of players) p.ready = false;
-    this.#go(players.some((p) => !p.cards.length) ? 'end' : 'result');
+  #contestView(id, name) {
+    const e = this.#contested();
+    const { by, votes } = this.s.contest;
+    return {
+      text: e.text, author: name(e.by), by: name(by),
+      mine: e.by === id, opened: by === id, vote: votes[id] ?? null,
+      voted: Object.keys(votes).length,
+      voters: this.on.filter((p) => p.id !== e.by).length,
+    };
   }
 
   // ---- cosa vede ciascuno -----------------------------------------------
@@ -252,31 +303,27 @@ export class Game {
   view(id, now) {
     const s = this.s;
     const me = this.player(id);
-    const open = ['result', 'end'].includes(s.phase);
-    const options = this.#options(id).length;
     const name = (pid) => this.player(pid)?.name ?? '';
     return {
       code: s.code, phase: s.phase, round: s.round, writeMs: s.writeMs,
       topic: ['deal', 'count', 'lobby'].includes(s.phase) ? '' : s.topic,
+      contest: s.contest && this.#contestView(id, name),
       left: Math.max(0, s.deadline - now),
       podium: s.podium,
-      votes: votesFor(s.podium, options),
+      places: Math.max(0, s.podium - this.#written().length),
       players: s.players.map((p) => ({
         id: p.id, name: p.name, host: p.host, on: p.on, cards: p.cards.length,
-        done: s.phase === 'write' ? !!p.word : s.phase === 'vote' ? !!p.voted : p.ready,
+        done: s.phase === 'write' ? !!p.word : s.phase === 'contest' ? p.id in s.contest.votes : p.ready,
       })),
       me: me && {
         id, name: me.name, host: me.host, cards: me.cards, ready: me.ready,
-        word: me.word, letter: me.letter, voted: !!me.voted,
+        word: me.word, letter: me.letter, refused: me.refused,
       },
-      entries: ['vote', 'result', 'end'].includes(s.phase)
-        ? s.entries.map((e) => ({
-          id: e.id, text: e.text, mine: e.authors.includes(id),
-          ...(open && { letter: e.letter, votes: e.votes, win: e.win, by: e.authors.map(name) }),
-        }))
+      entries: ['result', 'end'].includes(s.phase)
+        ? s.entries.map(({ by, ...e }) => ({ ...e, by: name(by), mine: by === id }))
         : [],
     };
   }
 }
 
-const blank = () => ({ ready: false, word: '', letter: '', at: 0, voted: null });
+const blank = () => ({ ready: false, word: '', letter: '', at: 0, refused: null });

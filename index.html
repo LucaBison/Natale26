@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Scartalettere</title>
-  <meta name="description" content="Cinque lettere in mano, pochi secondi per scrivere una parola. Vince chi resta senza carte.">
+  <meta name="description" content="Cinque lettere in mano, pochi secondi per rispondere. Vince chi resta senza carte.">
   <meta name="theme-color" content="#1B3BD1">
   <meta property="og:title" content="Scartalettere">
-  <meta property="og:description" content="Cinque lettere in mano, pochi secondi per scrivere una parola. Vince chi resta senza carte.">
+  <meta property="og:description" content="Cinque lettere in mano, pochi secondi per rispondere. Vince chi resta senza carte.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://lucabison.github.io/Natale26/anteprima.png">
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=2">
+  <link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -22,7 +22,7 @@
     <section class="home-top">
       <div class="col">
         <h1>Scarta<br>lettere</h1>
-        <p class="lead">Cinque lettere in mano, pochi secondi per scrivere una parola. Vince chi resta senza carte.</p>
+        <p class="lead">Cinque lettere in mano, pochi secondi per rispondere. Vince chi resta senza carte.</p>
 
         <form id="enter" novalidate>
           <p id="invite" class="invite" hidden></p>
@@ -35,7 +35,7 @@
           </div>
 
           <div id="both">
-            <label for="time">Secondi per scrivere la parola</label>
+            <label for="time">Secondi per rispondere</label>
             <div class="row stepper">
               <button class="btn btn-line" type="button" data-step-by="-5" aria-label="5 secondi in meno">−</button>
               <input id="time" class="field" type="number" inputmode="numeric" min="5" max="60" value="10">
@@ -59,11 +59,11 @@
         <h2>Come si gioca</h2>
         <ol>
           <li>Ognuno riceve cinque lettere.</li>
-          <li>Esce un argomento. Hai pochi secondi per scrivere una parola che c’entra e che inizia con una delle tue lettere.</li>
-          <li>Si votano le parole migliori, senza sapere di chi sono.</li>
-          <li>Le tre più votate scartano la carta. Le altre se la riprendono.</li>
+          <li>Esce un argomento. Rispondi in pochi secondi con una parola o una frase breve che inizia con una delle tue lettere.</li>
+          <li>Le prime tre risposte diverse scartano la carta. Le altre se la riprendono.</li>
+          <li>Una risposta non ti convince? Contestala: gli altri votano se vale. Se non vale, la carta torna a chi l’ha giocata.</li>
         </ol>
-        <p>Si gioca da 3 a 12 persone, ognuno con il suo telefono. In tre passano due parole invece di tre.</p>
+        <p>Si gioca da 3 a 12 persone, ognuno con il suo telefono. In tre passano due risposte invece di tre.</p>
       </div>
     </section>
   </main>
@@ -118,7 +118,7 @@
         <span id="seconds" role="timer"></span>
       </div>
       <form id="write" autocomplete="off">
-        <input id="word" aria-label="La tua parola" maxlength="24" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" enterkeyhint="send">
+        <input id="word" aria-label="La tua risposta" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" enterkeyhint="send">
         <button id="send" class="btn btn-white" type="submit">Invia</button>
       </form>
       <p id="hint" class="hint"></p>
@@ -127,17 +127,17 @@
     </div>
   </main>
 
-  <main id="vote" class="screen paper" hidden>
+  <main id="judge" class="screen judge" hidden>
     <div class="col">
-      <p class="lead">Quali parole passano?</p>
-      <h2 id="vote-topic"></h2>
-      <p id="vote-help"></p>
-      <ul id="ballot" class="ballot"></ul>
+      <p id="judge-who" class="lead"></p>
+      <h2 id="judge-text"></h2>
+      <p id="judge-topic" class="lead"></p>
+      <p id="judge-note"></p>
     </div>
-    <div class="bar"><div class="col">
-      <button id="cast" class="btn btn-blue" type="button"></button>
-      <p id="vote-wait" class="bar-note"></p>
-    </div></div>
+    <div id="judge-votes">
+      <button id="valid" type="button">Vale</button>
+      <button id="invalid" type="button">Non vale</button>
+    </div>
   </main>
 
   <noscript><p class="col">Per giocare serve JavaScript attivo.</p></noscript>
@@ -145,11 +145,12 @@
   <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
   <script type="importmap">
     { "imports": {
-      "./js/engine.js": "./js/engine.js?v=2",
-      "./js/net.js": "./js/net.js?v=2",
-      "./js/topics.js": "./js/topics.js?v=2"
+      "./js/relay.js": "./js/relay.js?v=4",
+      "./js/engine.js": "./js/engine.js?v=4",
+      "./js/net.js": "./js/net.js?v=4",
+      "./js/topics.js": "./js/topics.js?v=4"
     } }
   </script>
-  <script type="module" src="js/app.js?v=2"></script>
+  <script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>

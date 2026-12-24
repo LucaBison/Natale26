@@ -3,15 +3,18 @@ import { GuestSession, HostSession, forgetRoom, savedRoom } from './net.js';
 import { qrcode } from '../vendor/qrcode.mjs';
 
 const $ = (id) => document.getElementById(id);
-const screens = ['home', 'lobby', 'table', 'play', 'vote'];
+const screens = ['home', 'lobby', 'table', 'play', 'judge'];
 
 let session = null;
 let view = null;
 let step = ''; // turno + fase: cambia solo quando cambia la scena
 let endsAt = 0;
+let topicAt = 0; // quando ho visto l'argomento
 let tapped = -1; // turno per cui ho già toccato "Ci sono"
 let sent = false;
-let picks = [];
+let last = null; // ultima risposta inviata, da rimandare se la rete cade in quel momento
+let refusals = 0;
+let confirmedAt = 0;
 let lock = null;
 
 // ---------------------------------------------------------------- utilità
@@ -71,8 +74,7 @@ const FAIL = {
   code: 'Il codice della stanza ha quattro cifre.',
   time: `Scegli un tempo da ${RULES.minWrite} a ${RULES.maxWrite} secondi.`,
   closed: 'Chi ha creato la stanza l’ha chiusa.',
-  network: 'Non riesco a collegarmi alla stanza. Prova a mettere i telefoni sulla stessa rete Wi-Fi.',
-  browser: 'Questo browser non può collegarsi agli altri giocatori. Apri il link con Chrome o Safari.',
+  network: 'Non riesco a collegarmi alla stanza. Controlla la connessione e riprova.',
 };
 const STATUS = {
   server: 'Non riesco ad aprire la stanza, riprovo. Controlla la connessione.',
@@ -191,7 +193,7 @@ for (const b of document.querySelectorAll('.leave')) {
 
 // ------------------------------------------------------------------ scene
 
-function render(v) {
+function render(v, back = false) {
   const first = !view;
   view = v;
   endsAt = performance.now() + v.left;
@@ -200,11 +202,15 @@ function render(v) {
   step = now;
   if (first) remember.seat = { code: v.code, name: v.me.name, host: session.isHost };
 
+  if (back) {
+    if (tapped === v.round && !v.me.ready) session.act('ready');
+    if (v.phase === 'write' && sent && !v.me.word && last?.round === v.round) session.act('word', last.text, last.ms);
+  }
   if (v.phase === 'lobby') lobby(fresh);
   else if (v.phase === 'deal' || v.phase === 'result') {
-    if (v.me.ready || tapped === v.round) waiting(); else table(fresh);
+    if ((v.me.ready || tapped === v.round) && !lastCall()) waiting(); else table(fresh);
   } else if (v.phase === 'count' || v.phase === 'write') write(fresh);
-  else if (v.phase === 'vote') vote(fresh);
+  else if (v.phase === 'contest') judge();
   else table(fresh);
   if (!['deal', 'result'].includes(v.phase)) tapped = -1;
 }
@@ -222,7 +228,7 @@ function lobby(fresh) {
   }
   const missing = RULES.minPlayers - players.length;
   $('lobby-count').textContent = count(players.length, 'giocatore', 'giocatori');
-  $('lobby-time').textContent = `${(view.writeMs ?? RULES.writeMs) / 1000} secondi per scrivere ogni parola.`;
+  $('lobby-time').textContent = `${(view.writeMs ?? RULES.writeMs) / 1000} secondi per ogni risposta.`;
   $('lobby-players').replaceChildren(
     ...players.map((p) => h('li', { textContent: p.name, className: p.id === me.id ? 'me' : '' })),
   );
@@ -232,6 +238,24 @@ function lobby(fresh) {
     ? `Per iniziare ${missing === 1 ? 'manca 1 giocatore' : `mancano ${missing} giocatori`}.`
     : me.host ? '' : `${players.find((p) => p.host).name} sta per dare le carte.`;
   show('lobby');
+}
+
+function row(e) {
+  const fate = `${e.by} ${e.win ? 'scarta' : 'riprende'} la ${e.letter}.`;
+  const why = e.void ? ` Non vale, ${e.no} a ${e.yes}.`
+    : e.contested ? ` Contestata ma valida, ${e.yes} a ${e.no}.`
+    : e.win ? '' : ' Posti finiti.';
+  const li = h('li', { className: e.win ? 'win' : 'lost' },
+    h('span', { className: 'w', textContent: e.text }),
+    h('span', { className: 'v', textContent: `${(e.ms / 1000).toFixed(1).replace('.', ',')} s` }),
+    h('span', { className: 'by', textContent: fate + why }));
+  if (view.phase === 'result' && e.win && !e.mine && !e.contested) {
+    const b = h('button', { type: 'button', className: 'contest', textContent: 'Contesta' });
+    b.setAttribute('aria-label', `Contesta ${e.text}, di ${e.by}`);
+    b.addEventListener('click', () => session.act('contest', e.id));
+    li.append(b);
+  }
+  return li;
 }
 
 async function share(url) {
@@ -248,9 +272,10 @@ async function share(url) {
 $('start').addEventListener('click', () => session.act('start'));
 
 function table(fresh) {
-  const { phase, me, entries, players, topic } = view;
+  const { phase, me, entries, players, topic, podium } = view;
   const over = phase === 'end';
   const mine = entries.find((e) => e.mine);
+  const full = entries.filter((e) => e.win).length >= podium;
   $('table').classList.toggle('ended', over);
 
   if (over) {
@@ -264,16 +289,23 @@ function table(fresh) {
       : `A te ${me.cards.length === 1 ? 'è rimasta 1 carta' : `sono rimaste ${me.cards.length} carte`}.`;
   } else if (phase === 'deal') {
     $('table-title').textContent = 'Le tue cinque lettere';
-    $('table-sub').textContent = 'Quando siete tutti pronti esce l’argomento. La parola deve iniziare con una di queste.';
+    $('table-sub').textContent = 'Quando siete tutti pronti esce l’argomento. Rispondi prima degli altri, iniziando con una di queste.';
   } else if (!mine) {
     $('table-title').textContent = 'Tieni tutte le carte';
-    $('table-sub').textContent = entries.length ? 'Non hai scritto una parola in tempo.' : 'Nessuno ha scritto una parola in tempo.';
+    $('table-sub').textContent = full ? `Le prime ${podium} risposte sono arrivate prima della tua.`
+      : entries.length ? 'Non hai inviato una risposta in tempo.' : 'Nessuno ha inviato una risposta in tempo.';
   } else if (mine.win) {
-    $('table-title').textContent = `Hai scartato la ${mine.letter}`;
-    $('table-sub').textContent = me.cards.length === 1 ? 'Ti resta una sola carta.' : `Ti restano ${me.cards.length} carte.`;
+    $('table-title').textContent = me.cards.length ? `Hai scartato la ${mine.letter}` : 'Hai finito le carte!';
+    $('table-sub').textContent = !me.cards.length ? 'Se nessuno contesta, hai vinto.'
+      : me.cards.length === 1 ? 'Ti resta una sola carta.' : `Ti restano ${me.cards.length} carte.`;
   } else {
     $('table-title').textContent = `La ${mine.letter} torna da te`;
-    $('table-sub').textContent = mine.votes ? 'I tuoi voti non sono bastati.' : 'Nessuno ha votato la tua parola.';
+    $('table-sub').textContent = mine.void ? `Per gli altri la tua risposta non vale: ${mine.no} a ${mine.yes}.`
+      : `Le prime ${podium} risposte sono arrivate prima della tua.`;
+  }
+  const almost = players.filter((p) => !p.cards && p.id !== me.id).map((p) => p.name);
+  if (lastCall() && almost.length && me.cards.length) {
+    $('table-sub').textContent += ` Se nessuno contesta, ${almost.length > 1 ? 'vincono' : 'vince'} ${list(almost)}.`;
   }
 
   if (fresh) {
@@ -283,12 +315,7 @@ function table(fresh) {
     );
     $('table-words').hidden = !entries.length;
     $('table-topic').textContent = topic;
-    $('words').replaceChildren(...entries.map((e) =>
-      h('li', { className: e.win ? 'win' : 'lost' },
-        h('span', { className: 'w', textContent: e.text }),
-        h('span', { className: 'v', textContent: count(e.votes, 'voto', 'voti') }),
-        h('span', { className: 'by', textContent: `${list(e.by)} ${e.by.length > 1
-          ? (e.win ? 'scartano' : 'riprendono') : (e.win ? 'scarta' : 'riprende')} la ${e.letter}` }))));
+    $('words').replaceChildren(...entries.map(row));
   }
   $('standings').replaceChildren(...[...players].sort((a, b) => a.cards - b.cards).map((p) =>
     h('li', { className: p.on ? '' : 'off' },
@@ -296,20 +323,32 @@ function table(fresh) {
       h('span', { className: 'pips', role: 'img', ariaLabel: count(p.cards, 'carta', 'carte') },
         ...Array.from({ length: RULES.cards }, (_, i) => h('i', { className: i < p.cards ? '' : 'no' }))))));
 
-  $('ready').hidden = over && !me.host;
-  $('ready').textContent = over ? 'Gioca ancora' : 'Ci sono';
+  const closing = lastCall();
+  const ready = me.ready || tapped === view.round;
+  const missing = players.filter((p) => p.on && !p.done && p.id !== me.id).map((p) => p.name);
   const enough = players.filter((p) => p.on).length >= RULES.minPlayers;
-  $('ready').disabled = over && !enough;
-  const waitingFor = players.filter((p) => p.on && !p.done && p.id !== me.id).length;
+  $('ready').hidden = over && !me.host;
+  $('ready').textContent = over ? 'Gioca ancora'
+    : !closing ? 'Ci sono'
+    : !ready ? 'Conferma il risultato' : me.host ? 'Chiudi senza aspettare' : 'Confermato';
+  $('ready').disabled = over ? !enough : closing && ready && !me.host;
   $('table-wait').textContent = over
     ? me.host ? (enough ? '' : 'Servono almeno 3 giocatori collegati.') : `Per un’altra partita, aspetta ${players.find((p) => p.host).name}.`
-    : waitingFor === 0 ? 'Gli altri aspettano te.' : '';
+    : closing && ready ? (missing.length ? `Aspettiamo ${list(missing)}.` : '')
+    : missing.length === 0 ? 'Gli altri aspettano te.' : '';
   show('table');
   if (fresh) $('table-title').focus({ preventScroll: true });
 }
 
 $('ready').addEventListener('click', () => {
   if (view.phase === 'end') return session.act('start');
+  if (lastCall()) {
+    const again = tapped === view.round; // l'host chiude senza aspettare
+    if (again && performance.now() - confirmedAt < 1_500) return; // doppio tocco
+    tapped = view.round;
+    confirmedAt = performance.now();
+    return session.act(again && view.me.host ? 'force' : 'ready');
+  }
   tapped = view.round;
   sent = false;
   waiting();
@@ -318,6 +357,11 @@ $('ready').addEventListener('click', () => {
   $('word').focus({ preventScroll: true });
   session.act('ready');
 });
+
+/** Qualcuno ha finito le carte: prima di chiudere si può ancora contestare. */
+function lastCall() {
+  return view.phase === 'result' && view.players.some((p) => !p.cards);
+}
 
 function waiting() {
   const { players, me } = view;
@@ -338,14 +382,23 @@ $('force').addEventListener('click', () => {
 });
 
 function write(fresh) {
-  const { phase, topic, me, players } = view;
+  const { phase, topic, me } = view;
+  const n = me.refused?.n ?? 0;
+  if (!fresh && n > refusals) {
+    sent = false;
+    $('word').value = '';
+    $('word').focus({ preventScroll: true });
+  }
+  refusals = n;
   $('force').hidden = true;
   if (fresh) {
     $('word').value = '';
     sent = !!me.word;
     $('play-hand').replaceChildren(...cards(me.cards));
     if (phase === 'write') {
+      topicAt = performance.now() - Math.max(0, view.writeMs - view.left);
       $('topic').textContent = topic;
+      $('topic').classList.toggle('long', topic.length > 34);
       if (!sent) navigator.vibrate?.(60);
     }
     show('play');
@@ -357,9 +410,14 @@ function write(fresh) {
   else if (sent) {
     if (me.word) $('word').value = me.word;
     lift(me.letter);
-    const on = players.filter((p) => p.on);
-    $('hint').textContent = `Inviata. Hanno scritto in ${on.filter((p) => p.done).length} su ${on.length}.`;
+    $('hint').textContent = `Inviata. ${places()}`;
   } else typing();
+}
+
+function places() {
+  const { places: n, podium } = view;
+  if (n === podium) return `Passano le prime ${podium} risposte diverse.`;
+  return n === 0 ? 'Posti finiti.' : n === 1 ? 'Resta 1 posto.' : `Restano ${n} posti.`;
 }
 
 function lift(letter) {
@@ -376,7 +434,8 @@ function typing() {
   lift(view.me.cards.includes(c.letter) ? c.letter : '');
   $('hint').textContent = c.why === 'letter'
     ? `Non hai la ${c.letter}. Inizia con ${view.me.cards.join(', ').replace(/, ([A-Z])$/, ' o $1')}.`
-    : c.why === 'empty' ? 'Inizia con una delle tue lettere.' : '';
+    : c.why === 'empty' && view.me.refused ? `«${view.me.refused.word}» c’è già. Cambia risposta.`
+    : places();
 }
 $('word').addEventListener('input', () => {
   if (view?.phase !== 'write' || sent) $('word').value = sent ? view.me.word : '';
@@ -384,75 +443,57 @@ $('word').addEventListener('input', () => {
 });
 
 function submit() {
-  if (view?.phase !== 'write' || sent) return;
+  if (view?.phase !== 'write' || sent || performance.now() > endsAt) return;
   const c = checkWord($('word').value, view.me.cards);
   if (!c.ok) return typing();
   sent = true;
   Object.assign(view.me, { word: c.word, letter: c.letter });
-  session.act('word', c.word);
+  last = { round: view.round, text: c.word, ms: Math.round(performance.now() - topicAt) };
+  session.act('word', last.text, last.ms);
   write(false);
 }
 $('write').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
 $('send').addEventListener('pointerdown', (e) => e.preventDefault()); // la tastiera resta aperta
 
-const SCRIBBLE = '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M9 60C2 26 34 5 62 6c28 1 38 22 35 48-3 28-34 42-60 40C12 92 1 74 5 48 9 24 32 11 60 9"/></svg>';
+// --------------------------------------------------------- contestazione
 
-function vote(fresh) {
-  const { topic, entries, votes, me, players } = view;
-  if (fresh) {
-    picks = [];
-    $('word').blur();
-    $('vote-topic').textContent = topic;
-    $('ballot').replaceChildren(...entries.map((e) => {
-      const w = h('span', { className: 'w', textContent: e.text });
-      w.insertAdjacentHTML('beforeend', SCRIBBLE);
-      const b = h('button', { type: 'button', className: e.mine ? 'mine' : '' }, w,
-        e.mine ? h('span', { className: 'note', textContent: 'la tua' }) : null);
-      b.dataset.id = e.id;
-      b.setAttribute('aria-pressed', 'false');
-      b.addEventListener('click', () => pick(e.id));
-      return h('li', {}, b);
-    }));
+function judge() {
+  const { contest: c, topic } = view;
+  $('word').blur();
+  $('judge-who').textContent = c.mine ? `${c.by} contesta la tua risposta`
+    : c.opened ? `Contesti la risposta di ${c.author}` : `${c.by} contesta la risposta di ${c.author}`;
+  $('judge-text').textContent = c.text;
+  $('judge-topic').textContent = `Vale per «${topic}»?`;
+  $('judge-votes').hidden = c.mine;
+  for (const [id, v] of [['valid', true], ['invalid', false]]) {
+    $(id).disabled = c.vote !== null;
+    $(id).classList.toggle('chosen', c.vote === v);
   }
-  const done = me.voted || !votes;
-  const on = players.filter((p) => p.on);
-  $('vote-help').textContent = !votes
-    ? 'C’è solo la tua parola: decidono gli altri.'
-    : votes === 1 ? 'Cerchia la parola che preferisci.' : `Cerchia fino a ${votes} parole.`;
-  for (const b of $('ballot').querySelectorAll('button')) {
-    b.setAttribute('aria-pressed', String(picks.includes(b.dataset.id)));
-    b.disabled = done || b.classList.contains('mine');
-  }
-  $('cast').hidden = done;
-  $('cast').textContent = picks.length
-    ? `Vota ${count(picks.length, 'parola', 'parole')}` : 'Non votare nessuna parola';
-  voteNote(done ? `Voti: ${on.filter((p) => p.done).length} su ${on.length}.` : '');
-  show('vote');
+  judgeNote();
+  show('judge');
 }
-function voteNote(text) {
+function judgeNote() {
+  const c = view.contest;
   const s = Math.ceil((endsAt - performance.now()) / 1000);
-  const left = s > 0 && s <= 30 ? `Restano ${count(s, 'secondo', 'secondi')}.` : '';
-  $('vote-wait').dataset.text = text;
-  $('vote-wait').textContent = [text, left].filter(Boolean).join(' ');
+  const text = [
+    c.mine ? 'Decidono gli altri.' : c.opened ? 'Il tuo voto è già contato.' : '',
+    `Voti: ${c.voted} su ${c.voters}.`,
+    s > 0 ? `Restano ${count(s, 'secondo', 'secondi')}.` : '',
+  ].filter(Boolean).join(' ');
+  if ($('judge-note').textContent !== text) $('judge-note').textContent = text;
 }
-
-function pick(id) {
-  if (picks.includes(id)) picks = picks.filter((p) => p !== id);
-  else picks = [...picks, id].slice(-view.votes); // oltre il limite cade il voto più vecchio
-  vote(false);
+for (const [id, v] of [['valid', true], ['invalid', false]]) {
+  $(id).addEventListener('click', () => {
+    if (view?.phase !== 'contest' || view.contest.vote !== null) return;
+    view.contest.vote = v;
+    judge();
+    session.act('judge', v);
+  });
 }
-function cast() {
-  if (view?.phase !== 'vote' || view.me.voted || !view.votes) return;
-  view.me.voted = true;
-  session.act('vote', picks);
-  if (view.phase === 'vote') vote(false);
-}
-$('cast').addEventListener('click', cast);
 
 // --------------------------------------------------------------- orologio
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-let lastSecond = '';
 function clock() {
   requestAnimationFrame(clock);
   if (!view) return;
@@ -467,12 +508,9 @@ function clock() {
     const part = 1 - (still.matches ? Math.ceil(left / 1000) * 1000 : left) / total;
     $('fill').style.transform = `scaleY(${Math.min(1, Math.max(0, part))})`;
     $('seconds').textContent = Math.min(total / 1000, +s);
-    if (!left && !sent) submit();
-  } else if (view.phase === 'vote' && s !== lastSecond) {
-    voteNote($('vote-wait').dataset.text ?? '');
-    if (!left) cast();
+  } else if (view.phase === 'contest') {
+    judgeNote();
   }
-  lastSecond = s;
 }
 requestAnimationFrame(clock);
 
