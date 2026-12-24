@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Scartalettere</title>
-  <meta name="description" content="Cinque lettere in mano, dieci secondi per scrivere una parola. Vince chi resta senza carte.">
+  <meta name="description" content="Cinque lettere in mano, pochi secondi per scrivere una parola. Vince chi resta senza carte.">
   <meta name="theme-color" content="#1B3BD1">
   <meta property="og:title" content="Scartalettere">
-  <meta property="og:description" content="Cinque lettere in mano, dieci secondi per scrivere una parola. Vince chi resta senza carte.">
+  <meta property="og:description" content="Cinque lettere in mano, pochi secondi per scrivere una parola. Vince chi resta senza carte.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://lucabison.github.io/Natale26/anteprima.png">
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -22,7 +22,7 @@
     <section class="home-top">
       <div class="col">
         <h1>Scarta<br>lettere</h1>
-        <p class="lead">Cinque lettere in mano, dieci secondi per scrivere una parola. Vince chi resta senza carte.</p>
+        <p class="lead">Cinque lettere in mano, pochi secondi per scrivere una parola. Vince chi resta senza carte.</p>
 
         <form id="enter" novalidate>
           <p id="invite" class="invite" hidden></p>
@@ -35,6 +35,12 @@
           </div>
 
           <div id="both">
+            <label for="time">Secondi per scrivere la parola</label>
+            <div class="row stepper">
+              <button class="btn btn-line" type="button" data-step-by="-5" aria-label="5 secondi in meno">−</button>
+              <input id="time" class="field" type="number" inputmode="numeric" min="5" max="60" value="10">
+              <button class="btn btn-line" type="button" data-step-by="5" aria-label="5 secondi in più">+</button>
+            </div>
             <button class="btn btn-white" type="submit" data-go="create">Crea una stanza</button>
             <label for="code">Oppure entra con un codice</label>
             <div class="row">
@@ -53,7 +59,7 @@
         <h2>Come si gioca</h2>
         <ol>
           <li>Ognuno riceve cinque lettere.</li>
-          <li>Esce un argomento. Hai dieci secondi per scrivere una parola che c’entra e che inizia con una delle tue lettere.</li>
+          <li>Esce un argomento. Hai pochi secondi per scrivere una parola che c’entra e che inizia con una delle tue lettere.</li>
           <li>Si votano le parole migliori, senza sapere di chi sono.</li>
           <li>Le tre più votate scartano la carta. Le altre se la riprendono.</li>
         </ol>
@@ -74,6 +80,7 @@
       </div>
       <h3 id="lobby-count"></h3>
       <ul id="lobby-players" class="names"></ul>
+      <p id="lobby-time"></p>
     </div>
     <div class="bar"><div class="col">
       <button id="start" class="btn btn-blue" type="button">Dai le carte</button>
@@ -135,6 +142,14 @@
 
   <noscript><p class="col">Per giocare serve JavaScript attivo.</p></noscript>
   <script src="vendor/peerjs.min.js"></script>
-  <script type="module" src="js/app.js"></script>
+  <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
+  <script type="importmap">
+    { "imports": {
+      "./js/engine.js": "./js/engine.js?v=2",
+      "./js/net.js": "./js/net.js?v=2",
+      "./js/topics.js": "./js/topics.js?v=2"
+    } }
+  </script>
+  <script type="module" src="js/app.js?v=2"></script>
 </body>
 </html>

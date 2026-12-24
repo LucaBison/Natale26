@@ -1,4 +1,4 @@
-import { RULES, checkWord, clean } from './engine.js';
+import { RULES, checkWord, clean, writeTime } from './engine.js';
 import { GuestSession, HostSession, forgetRoom, savedRoom } from './net.js';
 import { qrcode } from '../vendor/qrcode.mjs';
 
@@ -69,6 +69,7 @@ const FAIL = {
   full: `La stanza è piena: ci stanno ${RULES.maxPlayers} giocatori.`,
   name: 'Scrivi il tuo nome.',
   code: 'Il codice della stanza ha quattro cifre.',
+  time: `Scegli un tempo da ${RULES.minWrite} a ${RULES.maxWrite} secondi.`,
   closed: 'Chi ha creato la stanza l’ha chiusa.',
   network: 'Non riesco a collegarmi alla stanza. Prova a mettere i telefoni sulla stessa rete Wi-Fi.',
   browser: 'Questo browser non può collegarsi agli altri giocatori. Apri il link con Chrome o Safari.',
@@ -125,8 +126,8 @@ const callbacks = {
   onFail: (why) => { session?.close(); home(why); },
 };
 
-function host(name, saved) {
-  session = new HostSession({ name, saved, ...callbacks });
+function host(name, { writeMs, saved } = {}) {
+  session = new HostSession({ name, writeMs, saved, ...callbacks });
   keepAwake();
 }
 function join(code, name) {
@@ -139,20 +140,32 @@ $('enter').addEventListener('submit', (e) => {
   if (session) return;
   $('home-error').hidden = true;
   const invited = $('both').hidden;
-  const go = e.submitter?.dataset.go ?? (invited || $('code').value ? 'join' : 'create');
+  // Con Invio dalla tastiera il browser sceglie il primo pulsante, anche se nascosto.
+  const tappedButton = e.submitter?.offsetParent ? e.submitter : null;
+  const go = tappedButton?.dataset.go ?? (invited || $('code').value ? 'join' : 'create');
+  const button = tappedButton ?? [...$('enter').querySelectorAll(`[data-go=${go}]`)].find((b) => b.offsetParent);
   const name = clean($('name').value, RULES.maxName);
   const code = $('code').value.trim();
   if (!name) { fail('name'); $('name').focus(); return; }
   remember.name = name;
   if (go === 'join') {
     if (!/^\d{4}$/.test(code)) { fail('code'); $('code').focus(); return; }
-    busy(true, [e.submitter ?? $('enter').querySelector('[data-go=join]'), 'Entro…']);
+    busy(true, [button, 'Entro…']);
     join(code, name);
   } else {
-    busy(true, [e.submitter ?? $('enter').querySelector('[data-go=create]'), 'Apro la stanza…']);
-    host(name);
+    const writeMs = writeTime($('time').value);
+    if (!writeMs) { fail('time'); $('time').focus(); return; }
+    busy(true, [button, 'Apro la stanza…']);
+    host(name, { writeMs });
   }
 });
+for (const b of document.querySelectorAll('[data-step-by]')) {
+  b.addEventListener('click', () => {
+    const next = (Number($('time').value) || RULES.writeMs / 1000) + Number(b.dataset.stepBy);
+    $('home-error').hidden = true;
+    $('time').value = Math.min(RULES.maxWrite, Math.max(RULES.minWrite, next));
+  });
+}
 $('no-invite').addEventListener('click', () => {
   history.replaceState(null, '', location.pathname + location.search);
   $('code').value = '';
@@ -162,7 +175,7 @@ $('resume').addEventListener('click', () => {
   const saved = savedRoom();
   if (!saved) return home();
   busy(true, [$('resume'), 'Riapro la stanza…']);
-  host(remember.name, saved);
+  host(remember.name, { saved });
 });
 addEventListener('hashchange', () => { if (!session) home(); });
 
@@ -209,6 +222,7 @@ function lobby(fresh) {
   }
   const missing = RULES.minPlayers - players.length;
   $('lobby-count').textContent = count(players.length, 'giocatore', 'giocatori');
+  $('lobby-time').textContent = `${(view.writeMs ?? RULES.writeMs) / 1000} secondi per scrivere ogni parola.`;
   $('lobby-players').replaceChildren(
     ...players.map((p) => h('li', { textContent: p.name, className: p.id === me.id ? 'me' : '' })),
   );
@@ -449,9 +463,10 @@ function clock() {
     $('seconds').textContent = '';
     $('fill').style.transform = 'scaleY(0)';
   } else if (view.phase === 'write') {
-    const part = 1 - (still.matches ? Math.ceil(left / 1000) * 1000 : left) / RULES.writeMs;
+    const total = view.writeMs ?? RULES.writeMs;
+    const part = 1 - (still.matches ? Math.ceil(left / 1000) * 1000 : left) / total;
     $('fill').style.transform = `scaleY(${Math.min(1, Math.max(0, part))})`;
-    $('seconds').textContent = Math.min(10, +s);
+    $('seconds').textContent = Math.min(total / 1000, +s);
     if (!left && !sent) submit();
   } else if (view.phase === 'vote' && s !== lastSecond) {
     voteNote($('vote-wait').dataset.text ?? '');
@@ -468,7 +483,7 @@ const saved = savedRoom();
 home();
 if (seat?.host && saved?.code === seat.code) {
   busy(true, [$('resume'), 'Riapro la stanza…']);
-  host(seat.name, saved);
+  host(seat.name, { saved });
 } else if (seat && !seat.host) {
   busy(true);
   join(seat.code, seat.name);

@@ -2,7 +2,9 @@
 
 export const RULES = {
   cards: 5, // lettere a testa
-  writeMs: 10_000, // tempo per scrivere la parola
+  writeMs: 10_000, // tempo per scrivere la parola, se chi crea la stanza non lo cambia
+  minWrite: 5, // secondi
+  maxWrite: 60,
   graceMs: 1_200, // margine per le parole ancora in viaggio sulla rete
   countMs: 3_000, // 3, 2, 1
   voteMs: 30_000,
@@ -65,6 +67,12 @@ export function deal(n = RULES.cards, rng = Math.random) {
   return hand.sort();
 }
 
+/** I secondi scelti da chi crea la stanza, o null se fuori dai limiti. */
+export function writeTime(value) {
+  const s = Number(value);
+  return Number.isInteger(s) && s >= RULES.minWrite && s <= RULES.maxWrite ? s * 1000 : null;
+}
+
 /** Quante parole passano: 3, ma almeno un giocatore deve poter restare fuori. */
 export const podiumFor = (players) => Math.min(RULES.podium, Math.max(1, players - 1));
 
@@ -73,13 +81,14 @@ export const votesFor = (podium, options) =>
   options === 0 ? 0 : Math.min(podium, Math.max(1, options - 1));
 
 export class Game {
-  constructor({ code, topics, rng = Math.random, state = null }) {
+  constructor({ code, topics, writeMs = RULES.writeMs, rng = Math.random, state = null }) {
     this.rng = rng;
     this.topics = topics;
     this.s = state ?? {
-      code, phase: 'lobby', round: 0, topic: '', deadline: 0,
+      code, writeMs, phase: 'lobby', round: 0, topic: '', deadline: 0,
       players: [], entries: [], podium: 0, deck: [], seat: 0,
     };
+    this.s.writeMs ??= RULES.writeMs;
     this.dirty = true;
   }
 
@@ -178,7 +187,7 @@ export class Game {
     if (phase === 'deal' || phase === 'result') {
       if (on.length && on.every((p) => p.ready)) this.#count(now);
     } else if (phase === 'count') {
-      if (now >= deadline) this.#go('write', now + RULES.writeMs);
+      if (now >= deadline) this.#go('write', now + this.s.writeMs);
     } else if (phase === 'write') {
       if (now >= deadline + RULES.graceMs || on.every((p) => p.word)) this.#openVote(now);
     } else if (phase === 'vote') {
@@ -247,7 +256,7 @@ export class Game {
     const options = this.#options(id).length;
     const name = (pid) => this.player(pid)?.name ?? '';
     return {
-      code: s.code, phase: s.phase, round: s.round,
+      code: s.code, phase: s.phase, round: s.round, writeMs: s.writeMs,
       topic: ['deal', 'count', 'lobby'].includes(s.phase) ? '' : s.topic,
       left: Math.max(0, s.deadline - now),
       podium: s.podium,

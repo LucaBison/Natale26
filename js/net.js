@@ -50,14 +50,14 @@ class Session {
 // ---------------------------------------------------------------- chi ospita
 
 export class HostSession extends Session {
-  constructor({ name, saved = null, ...cb }) {
+  constructor({ name, writeMs, saved = null, ...cb }) {
     super(cb);
     this.isHost = true;
     this.conns = new Map(); // connessione -> id giocatore
     this.code = saved?.code ?? newCode();
     this.resumed = !!saved;
     this.tries = 0;
-    this.game = new Game({ code: this.code, topics: TOPICS, state: saved?.state ?? null });
+    this.game = new Game({ code: this.code, topics: TOPICS, writeMs, state: saved?.state ?? null });
     if (saved) {
       // Gli altri rientrano da soli entro pochi secondi.
       for (const p of this.game.s.players) p.seen = Date.now() + 6_000;

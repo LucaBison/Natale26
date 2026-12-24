@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, RULES, checkWord, deal, podiumFor, votesFor } from '../js/engine.js';
+import { Game, RULES, checkWord, deal, podiumFor, votesFor, writeTime } from '../js/engine.js';
 import { TOPICS } from '../js/topics.js';
 
 const setup = (n, hands) => {
@@ -182,4 +182,23 @@ test('si gioca solo da 3 in su e nessun argomento è doppio', () => {
   g.join('b', 'B', 0);
   assert.equal(g.start(), false);
   assert.equal(new Set(TOPICS).size, TOPICS.length);
+});
+
+test('chi crea la stanza sceglie il tempo per scrivere', () => {
+  assert.deepEqual(['5', '20', '60', '4', '61', '', '7.5', 'x'].map(writeTime),
+    [5000, 20000, 60000, null, null, null, null, null]);
+  const g = new Game({ code: '1', topics: TOPICS, writeMs: 20_000 });
+  ['a', 'b', 'c'].forEach((s, i) => g.join(s, s, 0, i === 0));
+  g.start();
+  const t = toWrite(g, 0);
+  assert.equal(g.view('p2', t).left, 20_000);
+  alive(g, t + 15_000);
+  g.tick(t + 15_000);
+  assert.equal(g.s.phase, 'write');
+  alive(g, t + 20_000 + RULES.graceMs);
+  g.tick(t + 20_000 + RULES.graceMs);
+  assert.equal(g.s.phase, 'result');
+  // Una stanza salvata prima di questa opzione resta a dieci secondi.
+  const { writeMs, ...old } = g.s;
+  assert.equal(new Game({ code: '1', topics: TOPICS, state: old }).s.writeMs, RULES.writeMs);
 });
