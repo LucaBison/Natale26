@@ -306,6 +306,7 @@ test('si gioca solo da 3 in su e nessun argomento è doppio', () => {
   assert.equal(g.start(), false);
   const all = [...TOPICS, ...TOPICS_18];
   assert.equal(new Set(all).size, all.length);
+  assert.ok(TOPICS.length >= 300 && TOPICS_18.length >= 300);
   assert.deepEqual(all.filter((t) => t.length > 58), []);
 });
 
