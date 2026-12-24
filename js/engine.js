@@ -7,6 +7,7 @@ export const RULES = {
   maxWrite: 60,
   graceMs: 1_500, // margine per le parole ancora in viaggio sulla rete
   countMs: 3_000, // 3, 2, 1
+  places: 3, // risposte che passano a ogni turno
   settleMs: 800, // dopo l'ultimo voto, per correggere un tocco sbagliato
   minPlayers: 3,
   maxPlayers: 12,
@@ -74,6 +75,9 @@ export function writeTime(value) {
   const s = Number(value);
   return Number.isInteger(s) && s >= RULES.minWrite && s <= RULES.maxWrite ? s * 1000 : null;
 }
+
+/** Passano in 3, ma almeno un giocatore deve poter restare fuori. */
+export const placesFor = (players) => Math.min(RULES.places, Math.max(1, players - 1));
 
 /** Cambia quando una stanza salvata non è più leggibile dalle regole nuove. */
 const VERSION = 5;
@@ -170,7 +174,8 @@ export class Game {
       p.refused = { word: c.word, n: (p.refused?.n ?? 0) + 1 };
       return !(this.dirty = true);
     }
-    Object.assign(p, { word: c.word, letter: c.letter });
+    const nth = this.s.players.filter((q) => q.word).length; // quanti hanno risposto prima
+    Object.assign(p, { word: c.word, letter: c.letter, nth });
     return (this.dirty = true);
   }
 
@@ -228,23 +233,30 @@ export class Game {
   /** Le risposte si mescolano: mentre si vota non si sa di chi sono. */
   #openVote() {
     this.s.entries = shuffle(this.s.players.filter((p) => p.word), this.rng)
-      .map((p, i) => ({ id: 'r' + i, text: p.word, letter: p.letter, by: p.id }));
+      .map((p, i) => ({ id: 'r' + i, text: p.word, letter: p.letter, by: p.id, nth: p.nth }));
     if (this.s.entries.length) this.#go('vote');
     else this.#closeVote();
   }
 
-  /** Scarta la carta solo chi ha più sì che no. */
+  /**
+   * Scartano la carta le risposte con più sì, se hanno anche la maggioranza.
+   * A pari voti passa prima chi ha risposto prima.
+   */
   #closeVote() {
     const { entries, players, votes } = this.s;
     for (const e of entries) {
       const v = Object.values(votes).map((x) => x[e.id]);
       e.yes = v.filter((x) => x === true).length;
       e.no = v.filter((x) => x === false).length;
-      e.win = e.yes > e.no;
+      e.valid = e.yes > e.no;
+    }
+    entries.sort((a, b) => b.valid - a.valid || b.yes - a.yes || a.no - b.no || a.nth - b.nth);
+    const places = placesFor(this.on.length);
+    entries.forEach((e, i) => {
+      e.win = e.valid && i < places;
       const p = this.player(e.by);
       if (e.win) p.cards = p.cards.filter((c) => c !== e.letter);
-    }
-    entries.sort((a, b) => b.win - a.win || b.yes - a.yes || a.no - b.no);
+    });
     for (const p of players) p.ready = false;
     this.#go(players.some((p) => !p.cards.length) ? 'end' : 'result');
   }
@@ -275,4 +287,4 @@ export class Game {
   }
 }
 
-const blank = () => ({ ready: false, word: '', letter: '', refused: null });
+const blank = () => ({ ready: false, word: '', letter: '', nth: 0, refused: null });

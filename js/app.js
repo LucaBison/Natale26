@@ -245,7 +245,7 @@ function lobby(fresh) {
 const tally = (e) => `${e.yes} sì, ${e.no} no`;
 
 function row(e) {
-  return h('li', { className: e.win ? 'win' : 'lost' },
+  return h('li', { className: e.win ? 'win' : e.valid ? 'near' : 'lost' },
     h('span', { className: 'w', textContent: e.text }),
     h('span', { className: 'v', textContent: tally(e) }),
     h('span', { className: 'by', textContent: `${e.by} ${e.win ? 'scarta' : 'riprende'} la ${e.letter}` }));
@@ -268,6 +268,8 @@ function table(fresh) {
   const { phase, me, entries, players, topic } = view;
   const over = phase === 'end';
   const mine = entries.find((e) => e.mine);
+  const top = entries.filter((e) => e.win);
+  const tied = mine && top.some((e) => e.yes === mine.yes && e.no === mine.no);
   $('table').classList.toggle('ended', over);
 
   if (over) {
@@ -291,7 +293,8 @@ function table(fresh) {
     $('table-sub').textContent = me.cards.length === 1 ? 'Ti resta una sola carta.' : `Ti restano ${me.cards.length} carte.`;
   } else {
     $('table-title').textContent = `La ${mine.letter} torna da te`;
-    $('table-sub').textContent = mine.yes + mine.no ? `Non ha la maggioranza: ${tally(mine)}.` : 'Nessuno ha votato la tua risposta.';
+    $('table-sub').textContent = mine.valid ? `Valida, ma fuori dalle prime ${top.length}: ${tally(mine)}.${tied ? ' A pari voti passa chi ha risposto prima.' : ''}`
+      : mine.yes + mine.no ? `Non ha la maggioranza: ${tally(mine)}.` : 'Nessuno ha votato la tua risposta.';
   }
 
   if (fresh) {

@@ -9,7 +9,7 @@ Gioco di risposte veloci per 3-12 persone, ognuna con il suo telefono.
 1. Ognuno riceve cinque lettere.
 2. Esce un argomento. Hai pochi secondi per rispondere con una parola o una frase breve che inizia con una delle tue lettere: quella lettera è la carta che giochi.
 3. Finito il tempo si vota ogni risposta, con ✓ o ✕, senza sapere di chi è. Non puoi votare la tua.
-4. Chi ha più ✓ che ✕ scarta la carta. Gli altri se la riprendono.
+4. Le tre risposte con più ✓ scartano la carta. Gli altri se la riprendono.
 5. Vince chi finisce le carte. Se finiscono in più persone nello stesso turno, vincono insieme.
 
 Casi particolari:
@@ -17,8 +17,9 @@ Casi particolari:
 - Il tempo per rispondere è di dieci secondi. Chi crea la stanza può sceglierne da 5 a 60.
 - Il turno dura sempre tutto il tempo, anche se hanno già risposto tutti. Allo scadere parte da sola la risposta che stavi scrivendo.
 - Due risposte uguali non valgono: se la tua c'è già, il gioco te lo dice subito e puoi scriverne un'altra.
-- In parità la risposta non passa. Chi non vota non conta.
-- Passano tutte le risposte con la maggioranza, senza un numero massimo.
+- Per passare serve anche la maggioranza: più ✓ che ✕. Se nessuna risposta ce l'ha, non passa nessuno. Chi non vota non conta.
+- A pari voti passa chi ha risposto prima.
+- In tre giocatori passano due risposte, altrimenti passerebbero tutte.
 - Il voto non ha limiti di tempo: finisce quando hanno votato tutti, e fino ad allora si può cambiare. Chi ha creato la stanza può chiuderlo senza aspettare chi manca.
 - Chi non risponde in tempo tiene le sue carte.
 

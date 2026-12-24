@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, RULES, checkWord, deal, writeTime } from '../js/engine.js';
+import { Game, RULES, checkWord, deal, placesFor, writeTime } from '../js/engine.js';
 import { TOPICS } from '../js/topics.js';
 
 const setup = (n, hands) => {
@@ -64,19 +64,45 @@ test('il turno arriva sempre in fondo, anche se hanno già risposto tutti', () =
   assert.equal(g.s.phase, 'vote');
 });
 
-test('passa solo chi ha la maggioranza di sì, senza numero massimo', () => {
+test('passano le 3 risposte con più sì', () => {
+  assert.deepEqual([2, 3, 4, 5, 12].map(placesFor), [1, 2, 3, 3, 3]);
   const g = setup(5);
   const t = toVote(g, ['ape', 'bue', 'cane', 'dado', 'edera']);
-  voteAll(g, 'p1', 'bue', 'cane', 'dado');
-  voteAll(g, 'p2', 'ape', 'cane', 'dado');
-  voteAll(g, 'p3', 'ape', 'bue', 'dado');
-  voteAll(g, 'p4', 'ape', 'bue', 'cane');
-  voteAll(g, 'p5', 'ape', 'bue', 'cane', 'dado');
-  settle(g, t + 1);
+  voteAll(g, 'p1', 'bue', 'cane', 'dado', 'edera');
+  voteAll(g, 'p2', 'ape', 'cane', 'dado', 'edera');
+  voteAll(g, 'p3', 'ape', 'bue', 'dado', 'edera');
+  voteAll(g, 'p4', 'ape', 'edera', 'cane');
+  voteAll(g, 'p5', 'dado', 'cane');
+  settle(g, t + 1); // cane 4, dado 4, edera 4, ape 3, bue 2
   assert.equal(g.s.phase, 'result');
-  assert.deepEqual(hands(g), [4, 4, 4, 4, 5]); // quattro passano, edera ha solo no
-  assert.ok(!g.player('p1').cards.includes('A'));
-  assert.ok(g.player('p5').cards.includes('E'));
+  assert.deepEqual(hands(g), [5, 5, 4, 4, 4]);
+  const by = Object.fromEntries(g.s.entries.map((e) => [e.text, [e.valid, e.win]]));
+  assert.deepEqual(by, { cane: [true, true], dado: [true, true], edera: [true, true], ape: [true, false], bue: [false, false] });
+});
+
+test('a pari voti passa chi ha risposto prima', () => {
+  const g = setup(5);
+  let t = toWrite(g, 0);
+  [['p4', 'dado'], ['p2', 'bue'], ['p5', 'edera'], ['p1', 'ape'], ['p3', 'cane']].forEach(([p, w]) => g.word(p, w));
+  t += RULES.writeMs + RULES.graceMs;
+  alive(g, t);
+  g.tick(t);
+  for (const p of ['p1', 'p2', 'p3', 'p4', 'p5']) voteAll(g, p, 'ape', 'bue', 'cane', 'dado', 'edera');
+  settle(g, t + 1);
+  assert.deepEqual(g.s.entries.map((e) => e.text), ['dado', 'bue', 'edera', 'ape', 'cane']);
+  assert.deepEqual(hands(g), [5, 4, 5, 4, 4]);
+});
+
+test('senza maggioranza non passa nemmeno la più votata', () => {
+  const g = setup(5);
+  const t = toVote(g, ['ape', 'bue', null, null, null]);
+  voteAll(g, 'p1');
+  voteAll(g, 'p2', 'ape');
+  voteAll(g, 'p3', 'ape');
+  voteAll(g, 'p4');
+  voteAll(g, 'p5');
+  settle(g, t + 1); // ape 2 a 2, bue 0 a 4
+  assert.deepEqual(hands(g), [5, 5, 5, 5, 5]);
 });
 
 test('in parità, o senza voti, la risposta non passa', () => {

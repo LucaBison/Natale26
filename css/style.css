@@ -196,7 +196,7 @@ h1 {
 .ended h2 { font-size: clamp(2.75rem, 14vw, 4.5rem); }
 .ended .words li { border-color: #fff; }
 .ended .words .win .w { color: #fff; }
-.ended .words .lost .w { color: #fff; opacity: .7; }
+.ended .words .lost .w, .ended .words .near .w { color: #fff; opacity: .7; }
 .ended .pips i { background: #fff; border-color: #fff; }
 .ended .pips i.no { background: none; border-color: #9fb0f5; }
 .ended .bar { background: var(--blu); border-color: #fff; }
