@@ -8,20 +8,30 @@ Gioco di risposte veloci per 3-12 persone, ognuna con il suo telefono.
 
 1. Ognuno riceve cinque lettere.
 2. Esce un argomento. Hai pochi secondi per rispondere con una parola o una frase breve che inizia con una delle tue lettere: quella lettera è la carta che giochi.
-3. Finito il tempo si vota ogni risposta, con ✓ o ✕, senza sapere di chi è. Non puoi votare la tua.
-4. Le tre risposte con più ✓ scartano la carta. Gli altri se la riprendono.
-5. Vince chi finisce le carte. Se finiscono in più persone nello stesso turno, vincono insieme.
+3. Chi passa il turno scarta la carta. Gli altri se la riprendono.
+4. Vince chi finisce le carte. Se finiscono in più persone nello stesso turno, vincono insieme.
 
-Casi particolari:
+Chi crea la stanza sceglie la modalità, il tempo per rispondere (dieci secondi, da 5 a 60) e gli argomenti: per tutti o 18+.
 
-- Il tempo per rispondere è di dieci secondi. Chi crea la stanza può sceglierne da 5 a 60.
-- Il turno dura sempre tutto il tempo, anche se hanno già risposto tutti. Allo scadere parte da sola la risposta che stavi scrivendo.
+### Chill
+
+- Si arriva sempre in fondo al tempo. Allo scadere parte da sola la risposta che stavi scrivendo.
+- Si vota ogni risposta con ✓ o ✕, senza sapere di chi è. Non puoi votare la tua.
+- Passano le tre risposte con più ✓, purché abbiano più ✓ che ✕. A pari voti passa la più veloce.
+
+### A tempo
+
+- Il turno si blocca all'arrivo delle prime risposte, e passano quelle. Quante sono lo sceglie chi crea la stanza, da 1 a 6 (di base 3).
+- Chiunque può contestare una risposta passata, una volta sola. Chi contesta parte da ✕, l'autore non vota.
+- Per annullarla servono più ✕ che ✓, e almeno due ✕. Se c'era una risposta successiva, passa quella.
+- Anche la vittoria si può contestare, finché tutti non confermano il risultato.
+
+### In entrambe
+
+- Il tempo è misurato sul telefono di chi risponde, da quando vede l'argomento. Una rete lenta non fa perdere il posto.
 - Due risposte uguali non valgono: se la tua c'è già, il gioco te lo dice subito e puoi scriverne un'altra.
-- Per passare serve anche la maggioranza: più ✓ che ✕. Se nessuna risposta ce l'ha, non passa nessuno. Chi non vota non conta.
-- A pari voti passa chi ha risposto prima.
-- In tre giocatori passano due risposte, altrimenti passerebbero tutte.
-- Il voto non ha limiti di tempo: finisce quando hanno votato tutti, e fino ad allora si può cambiare. Chi ha creato la stanza può chiuderlo senza aspettare chi manca.
-- Chi non risponde in tempo tiene le sue carte.
+- Almeno un giocatore resta sempre fuori: in tre passano al massimo due risposte.
+- I voti non hanno limiti di tempo e si possono cambiare finché non hanno votato tutti. Chi ha creato la stanza può chiudere senza aspettare chi manca.
 
 ## Come funziona
 
@@ -34,7 +44,7 @@ In ogni caso chi ha creato la stanza deve restare sulla pagina: se la chiude, la
 | File | Contenuto |
 | --- | --- |
 | `js/engine.js` | Regole e turni. Tempi e numero di carte sono in `RULES` |
-| `js/topics.js` | Gli argomenti, uno per riga |
+| `js/topics.js` | Gli argomenti, uno per riga: `TOPICS` per tutti, `TOPICS_18` per adulti |
 | `js/net.js` | Stanze e collegamento tra i telefoni |
 | `js/relay.js` | Collegamento di riserva |
 | `js/app.js` | Schermate |

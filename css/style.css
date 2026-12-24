@@ -126,7 +126,13 @@ h1 {
 #enter { display: grid; gap: .6rem; }
 #enter label { font-weight: 700; }
 #create-fields, #join-fields { display: grid; gap: .6rem; }
-#enter > label, #create-fields label { margin-top: .5rem; }
+#enter > label, #create-fields > label, #places-field > label, .label { margin-top: .5rem; }
+.label { font-weight: 700; }
+#places-field { display: grid; gap: .6rem; }
+#create-fields .tabs { margin-bottom: 0; }
+#style-note { line-height: 1.35; }
+.home-rules h3 { margin: 1.5rem 0 .35rem; }
+.home-rules h3 + p + p { margin-top: 1.5rem; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #fff; border-radius: .4rem; overflow: hidden; margin-bottom: .5rem; }
 .tabs input { position: absolute; opacity: 0; pointer-events: none; }
 .tabs label { display: grid; place-items: center; min-height: 3.25rem; padding: .3rem .5rem 0; text-align: center; cursor: pointer; }
@@ -190,6 +196,9 @@ h1 {
 .words .lost .w { color: var(--rosso); text-decoration: line-through .1em; }
 .words .v { justify-self: end; font-weight: 700; white-space: nowrap; }
 .words .by { align-self: center; }
+.words .t { justify-self: end; align-self: start; }
+.contest { min-height: 2.75rem; padding: .3rem .8rem .1rem; background: none; border: 2px solid var(--rosso); border-radius: .4rem; color: var(--rosso); font-weight: 700; }
+.contest:active { background: var(--rosso); color: #fff; }
 .standings { margin-top: .75rem; display: grid; gap: .6rem; }
 .standings li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; font-weight: 700; }
 .standings .off { opacity: .5; }

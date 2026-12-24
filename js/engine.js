@@ -8,7 +8,10 @@ export const RULES = {
   graceMs: 1_500, // margine per le parole ancora in viaggio sulla rete
   countMs: 3_000, // 3, 2, 1
   places: 3, // risposte che passano a ogni turno
-  settleMs: 800, // dopo l'ultimo voto, per correggere un tocco sbagliato
+  maxPlaces: 6,
+  settleMs: 800, // attesa dopo l'ultimo voto o l'ultimo posto, per i tocchi sbagliati e la rete
+  lagMs: 1_500, // ritardo di rete massimo che si riconosce a chi risponde
+  contestMin: 2, // «non vale» che servono almeno per annullare, oltre alla maggioranza
   minPlayers: 3,
   maxPlayers: 12,
   maxWord: 40,
@@ -76,24 +79,33 @@ export function writeTime(value) {
   return Number.isInteger(s) && s >= RULES.minWrite && s <= RULES.maxWrite ? s * 1000 : null;
 }
 
-/** Passano in 3, ma almeno un giocatore deve poter restare fuori. */
-export const placesFor = (players) => Math.min(RULES.places, Math.max(1, players - 1));
+/** Quante risposte passano: almeno un giocatore deve poter restare fuori. */
+export const placesFor = (players, wanted = RULES.places) => Math.min(wanted, Math.max(1, players - 1));
+
+/**
+ * chill: si arriva in fondo al tempo, poi si vota ogni risposta.
+ * race: il turno si chiude alle prime risposte arrivate, che si possono contestare.
+ */
+export const MODES = ['chill', 'race'];
 
 /** Cambia quando una stanza salvata non è più leggibile dalle regole nuove. */
-const VERSION = 5;
+const VERSION = 6;
 
 export class Game {
-  constructor({ code, topics, writeMs = RULES.writeMs, rng = Math.random, state = null }) {
+  constructor({ code, topics, writeMs = RULES.writeMs, mode = 'chill', wanted = RULES.places, adult = false, rng = Math.random, state = null }) {
     this.rng = rng;
     this.topics = topics;
     this.s = state ?? {
-      code, writeMs, phase: 'lobby', round: 0, topic: '', deadline: 0,
-      players: [], entries: [], votes: {}, closeAt: 0, deck: [], seat: 0, version: VERSION,
+      code, writeMs, mode, wanted, adult, phase: 'lobby', round: 0, topic: '', deadline: 0,
+      players: [], entries: [], votes: {}, contest: null, places: 0, from: 0, closeAt: 0, deck: [], seat: 0, version: VERSION,
     };
     // Stanze salvate da una versione precedente del gioco.
     this.s.writeMs ??= RULES.writeMs;
     if (this.s.version !== VERSION) {
-      Object.assign(this.s, { version: VERSION, votes: {}, closeAt: 0, deck: [], entries: [], phase: this.s.phase === 'lobby' ? 'lobby' : 'deal' });
+      this.s.mode ??= 'chill';
+      this.s.wanted ??= RULES.places;
+      this.s.adult ??= false;
+      Object.assign(this.s, { version: VERSION, contest: null, votes: {}, closeAt: 0, deck: [], entries: [], phase: this.s.phase === 'lobby' ? 'lobby' : 'deal' });
       for (const p of this.s.players) Object.assign(p, blank());
     }
     this.dirty = true;
@@ -162,33 +174,58 @@ export class Game {
   /** L'host va avanti anche se manca qualcuno. */
   force(now) {
     if (this.s.phase === 'vote') this.#closeVote();
-    else if (['deal', 'result'].includes(this.s.phase)) this.#count(now);
+    else if (['deal', 'result'].includes(this.s.phase)) this.#proceed(now);
   }
 
-  word(id, text) {
+  /**
+   * `ms` è il tempo misurato sul telefono di chi risponde, da quando ha visto l'argomento:
+   * così una rete lenta non fa perdere il posto.
+   */
+  word(id, text, now, ms = NaN) {
     const p = this.player(id);
     if (!p || this.s.phase !== 'write' || p.word) return false;
     const c = checkWord(text, p.cards);
     if (!c.ok) return false;
-    if (this.s.players.some((q) => q.word && same(q.word, c.word))) {
+    const before = this.s.players.filter((q) => q.word);
+    if (before.some((q) => same(q.word, c.word))) {
       p.refused = { word: c.word, n: (p.refused?.n ?? 0) + 1 };
       return !(this.dirty = true);
     }
-    const nth = this.s.players.filter((q) => q.word).length; // quanti hanno risposto prima
-    Object.assign(p, { word: c.word, letter: c.letter, nth });
+    const arrived = now - this.s.from;
+    const took = Math.max(0, arrived - RULES.lagMs, Math.min(arrived, Number.isFinite(ms) ? ms : arrived));
+    Object.assign(p, { word: c.word, letter: c.letter, ms: Math.min(took, this.s.writeMs), nth: before.length });
+    if (this.s.mode === 'race' && before.length + 1 >= this.s.places) this.s.closeAt ||= now + RULES.settleMs;
     return (this.dirty = true);
+  }
+
+  /** A tempo: chi non è convinto di una risposta passata la mette ai voti. */
+  contest(id, entryId) {
+    const e = this.s.entries.find((x) => x.id === entryId);
+    if (this.s.mode !== 'race' || this.s.phase !== 'result' || !this.player(id)?.on) return false;
+    if (!e?.win || e.contested || e.by === id) return false;
+    this.s.contest = { entry: e.id, by: id };
+    this.s.votes = { [id]: { [e.id]: false } };
+    this.s.closeAt = 0;
+    this.#go('vote');
+    return true;
   }
 
   /** Un sì o un no per ogni risposta altrui. Si può cambiare finché non hanno votato tutti. */
   vote(id, entryId, yes) {
-    const e = this.s.entries.find((x) => x.id === entryId);
-    if (this.s.phase !== 'vote' || !this.player(id) || !e || e.by === id) return false;
+    const e = this.s.phase === 'vote' && this.#ballot().find((x) => x.id === entryId);
+    if (!e || !this.player(id) || e.by === id) return false;
     (this.s.votes[id] ??= {})[e.id] = !!yes;
     return (this.dirty = true);
   }
 
+  /** Cosa si sta votando: tutte le risposte, o solo quella contestata. */
+  #ballot() {
+    const { entries, contest } = this.s;
+    return contest ? entries.filter((e) => e.id === contest.entry) : entries;
+  }
+
   #voted(id) {
-    return this.s.entries.every((e) => e.by === id || e.id in (this.s.votes[id] ?? {}));
+    return this.#ballot().every((e) => e.by === id || e.id in (this.s.votes[id] ?? {}));
   }
 
   // ---- orologio ---------------------------------------------------------
@@ -200,18 +237,30 @@ export class Game {
     const { phase, deadline } = this.s;
     const on = this.on;
     if (phase === 'deal' || phase === 'result') {
-      if (on.length && on.every((p) => p.ready)) this.#count(now);
+      if (on.length && on.every((p) => p.ready)) this.#proceed(now);
     } else if (phase === 'count') {
-      if (now >= deadline) this.#go('write', now + this.s.writeMs);
+      if (now >= deadline) {
+        this.s.from = now;
+        this.#go('write', now + this.s.writeMs);
+      }
     } else if (phase === 'write') {
-      // Si arriva sempre in fondo, anche se hanno già risposto tutti.
-      if (now >= deadline + RULES.graceMs) this.#openVote();
+      const full = this.s.mode === 'race'
+        && ((this.s.closeAt && now >= this.s.closeAt) || on.every((p) => p.word));
+      if (full || now >= deadline + RULES.graceMs) this.#closeWrite();
     } else if (phase === 'vote') {
       if (!on.every((p) => this.#voted(p.id))) this.s.closeAt = 0;
       else this.s.closeAt ||= now + RULES.settleMs;
       if (this.s.closeAt && now >= this.s.closeAt) this.#closeVote();
     }
   }
+
+  /** A tempo si vince solo adesso: fino a qui una risposta si può ancora contestare. */
+  #proceed(now) {
+    if (this.s.phase === 'result' && this.#finished()) this.#go('end');
+    else this.#count(now);
+  }
+
+  #finished() { return this.s.players.some((p) => !p.cards.length); }
 
   #go(phase, deadline = 0) {
     this.s.phase = phase;
@@ -226,39 +275,53 @@ export class Game {
     this.s.entries = [];
     this.s.votes = {};
     this.s.closeAt = 0;
+    this.s.places = placesFor(this.on.length, this.s.wanted);
     for (const p of this.s.players) Object.assign(p, blank());
     this.#go('count', now + RULES.countMs);
   }
 
-  /** Le risposte si mescolano: mentre si vota non si sa di chi sono. */
-  #openVote() {
-    this.s.entries = shuffle(this.s.players.filter((p) => p.word), this.rng)
-      .map((p, i) => ({ id: 'r' + i, text: p.word, letter: p.letter, by: p.id, nth: p.nth }));
-    if (this.s.entries.length) this.#go('vote');
-    else this.#closeVote();
+  #closeWrite() {
+    for (const p of this.s.players) p.hand = p.cards;
+    const wrote = this.s.players.filter((p) => p.word);
+    // Per il voto le risposte si mescolano: non si deve capire di chi sono.
+    this.s.entries = (this.s.mode === 'chill' ? shuffle(wrote, this.rng) : wrote).map((p, i) => ({
+      id: 'r' + i, text: p.word, letter: p.letter, by: p.id, ms: p.ms, nth: p.nth, valid: this.s.mode === 'race',
+    }));
+    if (this.s.mode === 'chill' && wrote.length) this.#go('vote');
+    else this.#rank();
   }
 
-  /**
-   * Scartano la carta le risposte con più sì, se hanno anche la maggioranza.
-   * A pari voti passa prima chi ha risposto prima.
-   */
   #closeVote() {
-    const { entries, players, votes } = this.s;
-    for (const e of entries) {
+    const { contest, votes } = this.s;
+    for (const e of this.#ballot()) {
       const v = Object.values(votes).map((x) => x[e.id]);
       e.yes = v.filter((x) => x === true).length;
       e.no = v.filter((x) => x === false).length;
-      e.valid = e.yes > e.no;
+      // Nel voto normale serve la maggioranza per passare, in una contestazione per annullare.
+      e.valid = contest ? !(e.no > e.yes && e.no >= RULES.contestMin) : e.yes > e.no;
+      e.contested = !!contest;
     }
-    entries.sort((a, b) => b.valid - a.valid || b.yes - a.yes || a.no - b.no || a.nth - b.nth);
-    const places = placesFor(this.on.length);
-    entries.forEach((e, i) => {
-      e.win = e.valid && i < places;
+    this.s.contest = null;
+    this.#rank();
+  }
+
+  /**
+   * Chi passa scarta la carta, gli altri la riprendono. In chill contano i voti e a parità
+   * il tempo; a tempo conta solo il tempo.
+   */
+  #rank() {
+    const { entries, players, places, mode } = this.s;
+    const faster = (a, b) => a.ms - b.ms || a.nth - b.nth;
+    if (mode === 'race') entries.sort(faster);
+    else entries.sort((a, b) => b.valid - a.valid || b.yes - a.yes || a.no - b.no || faster(a, b));
+    let free = places;
+    for (const e of entries) {
+      e.win = e.valid && free-- > 0;
       const p = this.player(e.by);
-      if (e.win) p.cards = p.cards.filter((c) => c !== e.letter);
-    });
+      p.cards = e.win ? p.hand.filter((c) => c !== e.letter) : p.hand;
+    }
     for (const p of players) p.ready = false;
-    this.#go(players.some((p) => !p.cards.length) ? 'end' : 'result');
+    this.#go(mode === 'chill' && this.#finished() ? 'end' : 'result');
   }
 
   // ---- cosa vede ciascuno -----------------------------------------------
@@ -271,20 +334,23 @@ export class Game {
       code: s.code, phase: s.phase, round: s.round, writeMs: s.writeMs,
       topic: ['deal', 'count', 'lobby'].includes(s.phase) ? '' : s.topic,
       left: Math.max(0, s.deadline - now),
+      mode: s.mode, adult: s.adult, wanted: s.wanted, places: s.places,
+      free: Math.max(0, s.places - s.players.filter((p) => p.word).length),
+      contest: s.contest && { by: name(s.contest.by), author: name(this.#ballot()[0].by), opened: s.contest.by === id },
       players: s.players.map((p) => ({
         id: p.id, name: p.name, host: p.host, on: p.on, cards: p.cards.length,
         done: s.phase === 'write' ? !!p.word : s.phase === 'vote' ? this.#voted(p.id) : p.ready,
       })),
       me: me && {
         id, name: me.name, host: me.host, cards: me.cards, ready: me.ready,
-        word: me.word, letter: me.letter, refused: me.refused,
+        word: me.word, letter: me.letter, ms: me.ms, refused: me.refused,
         votes: s.votes[id] ?? {},
       },
       entries: s.phase === 'vote'
-        ? s.entries.map((e) => ({ id: e.id, text: e.text, mine: e.by === id }))
+        ? this.#ballot().map((e) => ({ id: e.id, text: e.text, mine: e.by === id }))
         : s.entries.map(({ by, ...e }) => ({ ...e, by: name(by), mine: by === id })),
     };
   }
 }
 
-const blank = () => ({ ready: false, word: '', letter: '', nth: 0, refused: null });
+const blank = () => ({ ready: false, word: '', letter: '', ms: 0, nth: 0, refused: null });

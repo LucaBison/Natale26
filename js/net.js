@@ -2,7 +2,7 @@
 // con WebRTC (PeerJS). Il server pubblico di PeerJS serve solo a farli incontrare.
 // Chi non riesce a collegarsi così passa dal collegamento di riserva (relay.js).
 import { Game } from './engine.js';
-import { TOPICS } from './topics.js';
+import { TOPICS, TOPICS_18 } from './topics.js';
 import { BROKERS, dial, listen } from './relay.js';
 
 const PREFIX = 'scartalettere-';
@@ -55,7 +55,7 @@ class Session {
 // ---------------------------------------------------------------- chi ospita
 
 export class HostSession extends Session {
-  constructor({ name, writeMs, saved = null, ...cb }) {
+  constructor({ name, rules = {}, saved = null, ...cb }) {
     super(cb);
     this.isHost = true;
     this.conns = new Map(); // connessione -> id giocatore
@@ -63,7 +63,8 @@ export class HostSession extends Session {
     this.resumed = !!saved;
     this.usable = false; // qualcuno può entrare, in un modo o nell'altro
     this.tries = 0;
-    this.game = new Game({ code: this.code, topics: TOPICS, writeMs, state: saved?.state ?? null });
+    const topics = (saved ? saved.state.adult : rules.adult) ? TOPICS_18 : TOPICS;
+    this.game = new Game({ code: this.code, topics, ...rules, state: saved?.state ?? null });
     if (saved) {
       // Gli altri rientrano da soli entro pochi secondi.
       for (const p of this.game.s.players) p.seen = Date.now() + 6_000;
@@ -170,7 +171,8 @@ export class HostSession extends Session {
 
   play(id, m, now) {
     if (m?.t === 'ready') this.game.ready(id);
-    else if (m?.t === 'word') this.game.word(id, m.v);
+    else if (m?.t === 'word') this.game.word(id, m.v?.text ?? m.v, now, m.v?.ms);
+    else if (m?.t === 'contest') this.game.contest(id, m.v);
     else if (m?.t === 'vote') this.game.vote(id, m.v?.id, m.v?.yes);
   }
 

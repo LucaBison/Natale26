@@ -13,7 +13,7 @@
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=8">
+  <link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -39,11 +39,35 @@
           <label for="name">Il tuo nome</label>
           <input id="name" class="field" maxlength="14" autocomplete="nickname" autocapitalize="words" enterkeyhint="go">
           <div id="create-fields">
+            <span id="style-label" class="label">Modalità</span>
+            <div class="tabs" role="radiogroup" aria-labelledby="style-label">
+              <input type="radio" name="style" id="style-chill" value="chill" checked>
+              <label for="style-chill">Chill</label>
+              <input type="radio" name="style" id="style-race" value="race">
+              <label for="style-race">A tempo</label>
+            </div>
+            <p id="style-note"></p>
+            <div id="places-field" hidden>
+              <label for="places">Risposte che passano</label>
+              <div class="row stepper">
+                <button class="btn btn-line" type="button" data-for="places" data-step-by="-1" aria-label="Una in meno">−</button>
+                <input id="places" class="field" type="number" inputmode="numeric" min="1" max="6" value="3">
+                <button class="btn btn-line" type="button" data-for="places" data-step-by="1" aria-label="Una in più">+</button>
+              </div>
+            </div>
+            <span id="topics-label" class="label">Argomenti</span>
+            <div class="tabs" role="radiogroup" aria-labelledby="topics-label">
+              <input type="radio" name="topics" id="topics-all" value="all" checked>
+              <label for="topics-all">Per tutti</label>
+              <input type="radio" name="topics" id="topics-18" value="18">
+              <label for="topics-18">18+</label>
+            </div>
+            <p id="topics-note" hidden>Doppi sensi e domande piccanti, solo tra adulti.</p>
             <label for="time">Secondi per rispondere</label>
             <div class="row stepper">
-              <button class="btn btn-line" type="button" data-step-by="-5" aria-label="5 secondi in meno">−</button>
+              <button class="btn btn-line" type="button" data-for="time" data-step-by="-5" aria-label="5 secondi in meno">−</button>
               <input id="time" class="field" type="number" inputmode="numeric" min="5" max="60" value="10">
-              <button class="btn btn-line" type="button" data-step-by="5" aria-label="5 secondi in più">+</button>
+              <button class="btn btn-line" type="button" data-for="time" data-step-by="5" aria-label="5 secondi in più">+</button>
             </div>
           </div>
           <button id="go" class="btn btn-white" type="submit">Crea una stanza</button>
@@ -59,10 +83,14 @@
         <ol>
           <li>Ognuno riceve cinque lettere.</li>
           <li>Esce un argomento. Rispondi in pochi secondi con una parola o una frase breve che inizia con una delle tue lettere.</li>
-          <li>Finito il tempo si vota ogni risposta: vale o non vale. Non sai di chi sono, e non puoi votare la tua.</li>
-          <li>Le tre risposte con più voti scartano la carta. A pari voti passa chi ha risposto prima. Gli altri se la riprendono.</li>
+          <li>Chi passa il turno scarta la carta. Gli altri se la riprendono.</li>
+          <li>Vince chi finisce le carte.</li>
         </ol>
-        <p>Si gioca da 3 a 12 persone, ognuno con il suo telefono. In tre passano due risposte invece di tre.</p>
+        <h3>Modalità chill</h3>
+        <p>Si arriva sempre in fondo al tempo, poi si vota ogni risposta senza sapere di chi è. Passano le tre più votate. A pari voti passa la più veloce.</p>
+        <h3>Modalità a tempo</h3>
+        <p>Il turno si blocca appena arrivano le prime risposte, e passano quelle. Se una non ti convince la contesti: gli altri votano se vale.</p>
+        <p>Si gioca da 3 a 12 persone, ognuno con il suo telefono. Almeno una persona resta sempre fuori, quindi in tre passano al massimo due risposte.</p>
       </div>
     </section>
   </main>
@@ -129,7 +157,7 @@
   <main id="vote" class="screen paper" hidden>
     <div class="col">
       <h2 id="vote-topic"></h2>
-      <p>Quali risposte valgono?</p>
+      <p id="vote-ask"></p>
       <ul id="ballot" class="ballot"></ul>
     </div>
     <div class="bar"><div class="col">
@@ -143,12 +171,12 @@
   <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
   <script type="importmap">
     { "imports": {
-      "./js/relay.js": "./js/relay.js?v=8",
-      "./js/engine.js": "./js/engine.js?v=8",
-      "./js/net.js": "./js/net.js?v=8",
-      "./js/topics.js": "./js/topics.js?v=8"
+      "./js/relay.js": "./js/relay.js?v=9",
+      "./js/engine.js": "./js/engine.js?v=9",
+      "./js/net.js": "./js/net.js?v=9",
+      "./js/topics.js": "./js/topics.js?v=9"
     } }
   </script>
-  <script type="module" src="js/app.js?v=8"></script>
+  <script type="module" src="js/app.js?v=9"></script>
 </body>
 </html>
