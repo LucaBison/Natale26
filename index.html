@@ -13,7 +13,7 @@
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -133,7 +133,10 @@
       <p>Quali risposte valgono?</p>
       <ul id="ballot" class="ballot"></ul>
     </div>
-    <div class="bar"><p id="vote-note" class="bar-note col"></p></div>
+    <div class="bar"><div class="col">
+      <p id="vote-note" class="bar-note"></p>
+      <button id="close-vote" class="link" type="button" hidden>Chiudi il voto senza aspettare</button>
+    </div></div>
   </main>
 
   <noscript><p class="col">Per giocare serve JavaScript attivo.</p></noscript>
@@ -141,12 +144,12 @@
   <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
   <script type="importmap">
     { "imports": {
-      "./js/relay.js": "./js/relay.js?v=5",
-      "./js/engine.js": "./js/engine.js?v=5",
-      "./js/net.js": "./js/net.js?v=5",
-      "./js/topics.js": "./js/topics.js?v=5"
+      "./js/relay.js": "./js/relay.js?v=6",
+      "./js/engine.js": "./js/engine.js?v=6",
+      "./js/net.js": "./js/net.js?v=6",
+      "./js/topics.js": "./js/topics.js?v=6"
     } }
   </script>
-  <script type="module" src="js/app.js?v=5"></script>
+  <script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>

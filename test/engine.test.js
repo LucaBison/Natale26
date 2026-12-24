@@ -84,11 +84,11 @@ test('in parità, o senza voti, la risposta non passa', () => {
   const t = toVote(g, ['ape', 'bue', null]);
   g.vote('p2', idOf(g, 'ape'), true);
   g.vote('p3', idOf(g, 'ape'), false);
-  const end = t + RULES.voteMs + 2 * RULES.voteEachMs + RULES.graceMs;
-  alive(g, end - 1);
-  g.tick(end - 1);
+  const later = t + 60 * 60 * 1000; // nessun limite di tempo
+  alive(g, later);
+  g.tick(later);
   assert.equal(g.s.phase, 'vote');
-  g.tick(end);
+  g.force(later);
   assert.equal(g.s.phase, 'result');
   assert.deepEqual(hands(g), [5, 5, 5]);
 });
@@ -106,6 +106,20 @@ test('non si vota la propria, e un voto si può correggere', () => {
   settle(g, t + 2);
   assert.deepEqual(hands(g), [4, 5, 5]);
   assert.deepEqual([g.s.entries[0].yes, g.s.entries[0].no], [2, 0]);
+});
+
+test('si può cambiare voto finché manca qualcuno', () => {
+  const g = setup(4);
+  const t = toVote(g, ['ape', null, null, null]);
+  g.vote('p2', 'r0', true);
+  g.vote('p3', 'r0', true);
+  g.tick(t + 5000);
+  assert.ok(g.vote('p2', 'r0', false));
+  assert.ok(g.vote('p3', 'r0', false));
+  g.vote('p4', 'r0', true);
+  settle(g, t + 6000);
+  assert.deepEqual([g.s.entries[0].yes, g.s.entries[0].no, g.s.entries[0].win], [1, 2, false]);
+  assert.equal(g.vote('p2', 'r0', true), false); // voto chiuso
 });
 
 test('valgono solo risposte diverse, e chi ripete può riprovare', () => {

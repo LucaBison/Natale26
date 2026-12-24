@@ -458,15 +458,14 @@ function vote(fresh) {
   show('vote');
 }
 function voteNote() {
-  const { entries, players } = view;
+  const { entries, players, me } = view;
   const todo = entries.filter((e) => !e.mine && !(e.id in picks)).length;
-  const on = players.filter((p) => p.on);
-  const s = Math.ceil((endsAt - performance.now()) / 1000);
-  const left = s > 0 ? `${count(s, 'secondo', 'secondi')}. ` : '';
-  const text = left + (todo ? `Ti ${todo === 1 ? 'manca 1 voto' : `mancano ${todo} voti`}.`
-    : `Hanno finito in ${on.filter((p) => p.done).length} su ${on.length}.`);
-  if ($('vote-note').textContent !== text) $('vote-note').textContent = text;
+  const missing = players.filter((p) => p.on && !p.done && p.id !== me.id).map((p) => p.name);
+  $('vote-note').textContent = todo ? `Ti ${todo === 1 ? 'manca 1 voto' : `mancano ${todo} voti`}.`
+    : missing.length ? `Aspettiamo ${missing.length > 3 ? `${missing.length} giocatori` : list(missing)}. Puoi ancora cambiare voto.` : 'Hanno votato tutti.';
+  $('close-vote').hidden = !me.host || todo > 0 || !missing.length;
 }
+$('close-vote').addEventListener('click', () => session.act('force'));
 
 // --------------------------------------------------------------- orologio
 
@@ -490,8 +489,6 @@ function clock() {
       timeUp = view.round;
       if (!sent) typing();
     }
-  } else if (view.phase === 'vote') {
-    voteNote();
   }
 }
 requestAnimationFrame(clock);

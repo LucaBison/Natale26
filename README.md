@@ -19,7 +19,7 @@ Casi particolari:
 - Due risposte uguali non valgono: se la tua c'è già, il gioco te lo dice subito e puoi scriverne un'altra.
 - In parità la risposta non passa. Chi non vota non conta.
 - Passano tutte le risposte con la maggioranza, senza un numero massimo.
-- Il voto finisce appena hanno votato tutti, o allo scadere del tempo.
+- Il voto non ha limiti di tempo: finisce quando hanno votato tutti, e fino ad allora si può cambiare. Chi ha creato la stanza può chiuderlo senza aspettare chi manca.
 - Chi non risponde in tempo tiene le sue carte.
 
 ## Come funziona

@@ -7,8 +7,6 @@ export const RULES = {
   maxWrite: 60,
   graceMs: 1_500, // margine per le parole ancora in viaggio sulla rete
   countMs: 3_000, // 3, 2, 1
-  voteMs: 15_000, // tempo per votare, più un po' per ogni risposta
-  voteEachMs: 4_000,
   settleMs: 800, // dopo l'ultimo voto, per correggere un tocco sbagliato
   minPlayers: 3,
   maxPlayers: 12,
@@ -157,9 +155,10 @@ export class Game {
     this.dirty = true;
   }
 
-  /** L'host parte anche se manca qualcuno. */
+  /** L'host va avanti anche se manca qualcuno. */
   force(now) {
-    if (['deal', 'result'].includes(this.s.phase)) this.#count(now);
+    if (this.s.phase === 'vote') this.#closeVote();
+    else if (['deal', 'result'].includes(this.s.phase)) this.#count(now);
   }
 
   word(id, text) {
@@ -175,7 +174,7 @@ export class Game {
     return (this.dirty = true);
   }
 
-  /** Un sì o un no per ogni risposta altrui. Si può cambiare finché si vota. */
+  /** Un sì o un no per ogni risposta altrui. Si può cambiare finché non hanno votato tutti. */
   vote(id, entryId, yes) {
     const e = this.s.entries.find((x) => x.id === entryId);
     if (this.s.phase !== 'vote' || !this.player(id) || !e || e.by === id) return false;
@@ -201,11 +200,11 @@ export class Game {
       if (now >= deadline) this.#go('write', now + this.s.writeMs);
     } else if (phase === 'write') {
       // Si arriva sempre in fondo, anche se hanno già risposto tutti.
-      if (now >= deadline + RULES.graceMs) this.#openVote(now);
+      if (now >= deadline + RULES.graceMs) this.#openVote();
     } else if (phase === 'vote') {
       if (!on.every((p) => this.#voted(p.id))) this.s.closeAt = 0;
       else this.s.closeAt ||= now + RULES.settleMs;
-      if (now >= (this.s.closeAt || deadline + RULES.graceMs)) this.#closeVote();
+      if (this.s.closeAt && now >= this.s.closeAt) this.#closeVote();
     }
   }
 
@@ -227,11 +226,10 @@ export class Game {
   }
 
   /** Le risposte si mescolano: mentre si vota non si sa di chi sono. */
-  #openVote(now) {
+  #openVote() {
     this.s.entries = shuffle(this.s.players.filter((p) => p.word), this.rng)
       .map((p, i) => ({ id: 'r' + i, text: p.word, letter: p.letter, by: p.id }));
-    const n = this.s.entries.length;
-    if (n) this.#go('vote', now + RULES.voteMs + RULES.voteEachMs * n);
+    if (this.s.entries.length) this.#go('vote');
     else this.#closeVote();
   }
 
