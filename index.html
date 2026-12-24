@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Scartalettere</title>
+  <meta name="description" content="Cinque lettere in mano, dieci secondi per scrivere una parola. Vince chi resta senza carte.">
+  <meta name="theme-color" content="#1B3BD1">
+  <meta property="og:title" content="Scartalettere">
+  <meta property="og:description" content="Cinque lettere in mano, dieci secondi per scrivere una parola. Vince chi resta senza carte.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://lucabison.github.io/Natale26/anteprima.png">
+  <link rel="icon" href="icona.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icona-180.png">
+  <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <p id="status" role="status" hidden></p>
+
+  <main id="home" class="screen home">
+    <section class="home-top">
+      <div class="col">
+        <h1>Scarta<br>lettere</h1>
+        <p class="lead">Cinque lettere in mano, dieci secondi per scrivere una parola. Vince chi resta senza carte.</p>
+
+        <form id="enter" novalidate>
+          <p id="invite" class="invite" hidden></p>
+          <label for="name">Il tuo nome</label>
+          <input id="name" class="field" maxlength="14" autocomplete="nickname" autocapitalize="words" enterkeyhint="go">
+
+          <div id="join-only" hidden>
+            <button class="btn btn-white" type="submit" data-go="join">Entra nella stanza</button>
+            <button class="link" type="button" id="no-invite">Crea invece una stanza tua</button>
+          </div>
+
+          <div id="both">
+            <button class="btn btn-white" type="submit" data-go="create">Crea una stanza</button>
+            <label for="code">Oppure entra con un codice</label>
+            <div class="row">
+              <input id="code" class="field code-field" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="0000">
+              <button class="btn btn-line" type="submit" data-go="join">Entra</button>
+            </div>
+          </div>
+          <p id="home-error" class="error" role="alert" hidden></p>
+          <button class="btn btn-line" type="button" id="resume" hidden></button>
+        </form>
+      </div>
+    </section>
+
+    <section class="home-rules">
+      <div class="col">
+        <h2>Come si gioca</h2>
+        <ol>
+          <li>Ognuno riceve cinque lettere.</li>
+          <li>Esce un argomento. Hai dieci secondi per scrivere una parola che c’entra e che inizia con una delle tue lettere.</li>
+          <li>Si votano le parole migliori, senza sapere di chi sono.</li>
+          <li>Le tre più votate scartano la carta. Le altre se la riprendono.</li>
+        </ol>
+        <p>Si gioca da 3 a 12 persone, ognuno con il suo telefono. In tre passano due parole invece di tre.</p>
+      </div>
+    </section>
+  </main>
+
+  <main id="lobby" class="screen paper" hidden>
+    <div class="col">
+      <h2 class="room">Stanza <span id="room-code"></span></h2>
+      <div id="invite-box">
+        <div id="qr" role="img" aria-label="Codice QR per entrare nella stanza"></div>
+        <div>
+          <p>Inquadra il codice con la fotocamera, oppure manda il link a chi gioca.</p>
+          <button id="share" class="btn btn-line" type="button">Manda il link</button>
+        </div>
+      </div>
+      <h3 id="lobby-count"></h3>
+      <ul id="lobby-players" class="names"></ul>
+    </div>
+    <div class="bar"><div class="col">
+      <button id="start" class="btn btn-blue" type="button">Dai le carte</button>
+      <p id="lobby-wait" class="bar-note"></p>
+      <button class="link leave" type="button">Esci dalla stanza</button>
+    </div></div>
+  </main>
+
+  <main id="table" class="screen paper" hidden>
+    <div class="col">
+      <h2 id="table-title" tabindex="-1"></h2>
+      <p id="table-sub" class="lead"></p>
+      <div id="table-hand" class="hand"></div>
+      <section id="table-words" hidden>
+        <h3 id="table-topic"></h3>
+        <ol id="words" class="words"></ol>
+      </section>
+      <section>
+        <h3>Carte rimaste</h3>
+        <ul id="standings" class="standings"></ul>
+      </section>
+      <button class="link leave" type="button">Esci dalla partita</button>
+    </div>
+    <div class="bar"><div class="col">
+      <button id="ready" class="btn btn-blue" type="button">Ci sono</button>
+      <p id="table-wait" class="bar-note"></p>
+    </div></div>
+  </main>
+
+  <main id="play" class="screen play" hidden>
+    <div id="fill" aria-hidden="true"></div>
+    <div class="col">
+      <div class="play-head">
+        <h2 id="topic" aria-live="assertive"></h2>
+        <span id="seconds" role="timer"></span>
+      </div>
+      <form id="write" autocomplete="off">
+        <input id="word" aria-label="La tua parola" maxlength="24" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" enterkeyhint="send">
+        <button id="send" class="btn btn-white" type="submit">Invia</button>
+      </form>
+      <p id="hint" class="hint"></p>
+      <div id="play-hand" class="hand"></div>
+      <button id="force" class="link" type="button" hidden>Inizia senza aspettare</button>
+    </div>
+  </main>
+
+  <main id="vote" class="screen paper" hidden>
+    <div class="col">
+      <p class="lead">Quali parole passano?</p>
+      <h2 id="vote-topic"></h2>
+      <p id="vote-help"></p>
+      <ul id="ballot" class="ballot"></ul>
+    </div>
+    <div class="bar"><div class="col">
+      <button id="cast" class="btn btn-blue" type="button"></button>
+      <p id="vote-wait" class="bar-note"></p>
+    </div></div>
+  </main>
+
+  <noscript><p class="col">Per giocare serve JavaScript attivo.</p></noscript>
+  <script src="vendor/peerjs.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

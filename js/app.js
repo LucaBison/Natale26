@@ -1,0 +1,476 @@
+import { RULES, checkWord, clean } from './engine.js';
+import { GuestSession, HostSession, forgetRoom, savedRoom } from './net.js';
+import { qrcode } from '../vendor/qrcode.mjs';
+
+const $ = (id) => document.getElementById(id);
+const screens = ['home', 'lobby', 'table', 'play', 'vote'];
+
+let session = null;
+let view = null;
+let step = ''; // turno + fase: cambia solo quando cambia la scena
+let endsAt = 0;
+let tapped = -1; // turno per cui ho già toccato "Ci sono"
+let sent = false;
+let picks = [];
+let lock = null;
+
+// ---------------------------------------------------------------- utilità
+
+function h(tag, props = {}, ...children) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...children.filter((c) => c != null));
+  return el;
+}
+const list = (names) =>
+  names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' e ' + names.at(-1);
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function show(id) {
+  if (!$(id).hidden) return;
+  for (const s of screens) $(s).hidden = s !== id;
+  scrollTo(0, 0);
+}
+
+function cards(letters, mark = () => '') {
+  const all = [...letters];
+  const out = all.map((l) => h('div', { className: `card ${mark(l)}`, textContent: l }));
+  while (out.length < RULES.cards) out.push(h('div', { className: 'card gone', ariaHidden: 'true' }));
+  return out;
+}
+
+const remember = {
+  get name() { try { return localStorage.getItem('scartalettere-nome') ?? ''; } catch { return ''; } },
+  set name(v) { try { localStorage.setItem('scartalettere-nome', v); } catch { /* privata */ } },
+  // Serve a rientrare da soli se la pagina si ricarica.
+  get seat() { try { return JSON.parse(sessionStorage.getItem('posto')); } catch { return null; } },
+  set seat(v) { try { v ? sessionStorage.setItem('posto', JSON.stringify(v)) : sessionStorage.removeItem('posto'); } catch { /* privata */ } },
+};
+
+async function keepAwake() {
+  try { lock = await navigator.wakeLock?.request('screen'); } catch { /* non supportato */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && session && lock?.released !== false) keepAwake();
+});
+
+// La tastiera copre metà schermo: la scena di scrittura usa solo la parte visibile.
+const vv = window.visualViewport;
+function fit() {
+  document.documentElement.style.setProperty('--vh', `${vv.height}px`);
+  document.documentElement.style.setProperty('--top', `${vv.offsetTop}px`);
+}
+if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
+
+// ----------------------------------------------------------------- inizio
+
+const FAIL = {
+  room: 'Non trovo questa stanza. Controlla il codice, o chiedi a chi l’ha creata se è ancora aperta.',
+  taken: 'In questa stanza c’è già qualcuno con questo nome. Scegline un altro.',
+  full: `La stanza è piena: ci stanno ${RULES.maxPlayers} giocatori.`,
+  name: 'Scrivi il tuo nome.',
+  code: 'Il codice della stanza ha quattro cifre.',
+  closed: 'Chi ha creato la stanza l’ha chiusa.',
+  network: 'Non riesco a collegarmi alla stanza. Prova a mettere i telefoni sulla stessa rete Wi-Fi.',
+  browser: 'Questo browser non può collegarsi agli altri giocatori. Apri il link con Chrome o Safari.',
+};
+const STATUS = {
+  server: 'Non riesco ad aprire la stanza, riprovo. Controlla la connessione.',
+  lost: 'Connessione persa, riprovo.',
+};
+
+function fail(why) {
+  $('home-error').textContent = FAIL[why] ?? FAIL.network;
+  $('home-error').hidden = false;
+}
+
+function status(text) {
+  $('status').textContent = text;
+  $('status').hidden = !text;
+}
+
+function home(why) {
+  session = view = null;
+  step = '';
+  remember.seat = null;
+  lock?.release?.().catch(() => {});
+  status('');
+  busy(false);
+  const code = location.hash.slice(1);
+  const invited = /^\d{4}$/.test(code);
+  $('invite').hidden = $('join-only').hidden = !invited;
+  $('both').hidden = invited;
+  $('invite').textContent = `Ti hanno invitato nella stanza ${code}.`;
+  if (invited) $('code').value = code;
+  const saved = savedRoom();
+  $('resume').hidden = !saved || invited;
+  if (saved) $('resume').textContent = `Riprendi la stanza ${saved.code}`;
+  $('name').value ||= remember.name;
+  $('home-error').hidden = true;
+  if (why) fail(why);
+  show('home');
+}
+
+function busy(on, label) {
+  for (const b of $('enter').querySelectorAll('button')) {
+    b.disabled = on;
+    b.dataset.label ??= b.textContent;
+    if (!on && b.id !== 'resume') b.textContent = b.dataset.label;
+  }
+  if (on && label) label[0].textContent = label[1];
+}
+
+const callbacks = {
+  onView: render,
+  onStatus: (s) => status(STATUS[s] ?? ''),
+  onFail: (why) => { session?.close(); home(why); },
+};
+
+function host(name, saved) {
+  session = new HostSession({ name, saved, ...callbacks });
+  keepAwake();
+}
+function join(code, name) {
+  session = new GuestSession({ code, name, ...callbacks });
+  keepAwake();
+}
+
+$('enter').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (session) return;
+  $('home-error').hidden = true;
+  const invited = $('both').hidden;
+  const go = e.submitter?.dataset.go ?? (invited || $('code').value ? 'join' : 'create');
+  const name = clean($('name').value, RULES.maxName);
+  const code = $('code').value.trim();
+  if (!name) { fail('name'); $('name').focus(); return; }
+  remember.name = name;
+  if (go === 'join') {
+    if (!/^\d{4}$/.test(code)) { fail('code'); $('code').focus(); return; }
+    busy(true, [e.submitter ?? $('enter').querySelector('[data-go=join]'), 'Entro…']);
+    join(code, name);
+  } else {
+    busy(true, [e.submitter ?? $('enter').querySelector('[data-go=create]'), 'Apro la stanza…']);
+    host(name);
+  }
+});
+$('no-invite').addEventListener('click', () => {
+  history.replaceState(null, '', location.pathname + location.search);
+  $('code').value = '';
+  home();
+});
+$('resume').addEventListener('click', () => {
+  const saved = savedRoom();
+  if (!saved) return home();
+  busy(true, [$('resume'), 'Riapro la stanza…']);
+  host(remember.name, saved);
+});
+addEventListener('hashchange', () => { if (!session) home(); });
+
+for (const b of document.querySelectorAll('.leave')) {
+  b.addEventListener('click', () => {
+    if (session?.isHost && !confirm('Se esci, la stanza si chiude per tutti. Vuoi uscire?')) return;
+    session?.leave();
+    history.replaceState(null, '', location.pathname + location.search);
+    $('code').value = '';
+    home();
+  });
+}
+
+// ------------------------------------------------------------------ scene
+
+function render(v) {
+  const first = !view;
+  view = v;
+  endsAt = performance.now() + v.left;
+  const now = `${v.round}/${v.phase}`;
+  const fresh = first || now !== step;
+  step = now;
+  if (first) remember.seat = { code: v.code, name: v.me.name, host: session.isHost };
+
+  if (v.phase === 'lobby') lobby(fresh);
+  else if (v.phase === 'deal' || v.phase === 'result') {
+    if (v.me.ready || tapped === v.round) waiting(); else table(fresh);
+  } else if (v.phase === 'count' || v.phase === 'write') write(fresh);
+  else if (v.phase === 'vote') vote(fresh);
+  else table(fresh);
+  if (!['deal', 'result'].includes(v.phase)) tapped = -1;
+}
+
+function lobby(fresh) {
+  const { code, players, me } = view;
+  if (fresh) {
+    const url = `${location.origin}${location.pathname}#${code}`;
+    $('room-code').textContent = code;
+    const qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    $('share').onclick = () => share(url);
+  }
+  const missing = RULES.minPlayers - players.length;
+  $('lobby-count').textContent = count(players.length, 'giocatore', 'giocatori');
+  $('lobby-players').replaceChildren(
+    ...players.map((p) => h('li', { textContent: p.name, className: p.id === me.id ? 'me' : '' })),
+  );
+  $('start').hidden = !me.host;
+  $('start').disabled = missing > 0;
+  $('lobby-wait').textContent = missing > 0
+    ? `Per iniziare ${missing === 1 ? 'manca 1 giocatore' : `mancano ${missing} giocatori`}.`
+    : me.host ? '' : `${players.find((p) => p.host).name} sta per dare le carte.`;
+  show('lobby');
+}
+
+async function share(url) {
+  const text = `Giochiamo a Scartalettere. Stanza ${view.code}:`;
+  try {
+    if (navigator.share) return await navigator.share({ title: 'Scartalettere', text, url });
+    await navigator.clipboard.writeText(url);
+    $('share').textContent = 'Link copiato';
+    setTimeout(() => { $('share').textContent = 'Manda il link'; }, 2_000);
+  } catch (e) {
+    if (e.name !== 'AbortError') prompt('Copia il link della stanza:', url);
+  }
+}
+$('start').addEventListener('click', () => session.act('start'));
+
+function table(fresh) {
+  const { phase, me, entries, players, topic } = view;
+  const over = phase === 'end';
+  const mine = entries.find((e) => e.mine);
+  $('table').classList.toggle('ended', over);
+
+  if (over) {
+    const winners = players.filter((p) => !p.cards);
+    const won = winners.some((p) => p.id === me.id);
+    $('table-title').textContent = won && winners.length === 1
+      ? 'Hai vinto!'
+      : winners.length === 1 ? `Vince ${winners[0].name}` : `Vincono ${list(winners.map((p) => p.name))}`;
+    $('table-sub').textContent = won
+      ? `Carte finite in ${count(view.round, 'turno', 'turni')}.`
+      : `A te ${me.cards.length === 1 ? 'è rimasta 1 carta' : `sono rimaste ${me.cards.length} carte`}.`;
+  } else if (phase === 'deal') {
+    $('table-title').textContent = 'Le tue cinque lettere';
+    $('table-sub').textContent = 'Quando siete tutti pronti esce l’argomento. La parola deve iniziare con una di queste.';
+  } else if (!mine) {
+    $('table-title').textContent = 'Tieni tutte le carte';
+    $('table-sub').textContent = entries.length ? 'Non hai scritto una parola in tempo.' : 'Nessuno ha scritto una parola in tempo.';
+  } else if (mine.win) {
+    $('table-title').textContent = `Hai scartato la ${mine.letter}`;
+    $('table-sub').textContent = me.cards.length === 1 ? 'Ti resta una sola carta.' : `Ti restano ${me.cards.length} carte.`;
+  } else {
+    $('table-title').textContent = `La ${mine.letter} torna da te`;
+    $('table-sub').textContent = mine.votes ? 'I tuoi voti non sono bastati.' : 'Nessuno ha votato la tua parola.';
+  }
+
+  if (fresh) {
+    $('table-hand').hidden = over && !me.cards.length;
+    $('table-hand').replaceChildren(
+      ...cards(me.cards, (l) => (mine && !mine.win && l === mine.letter ? 'back' : '')),
+    );
+    $('table-words').hidden = !entries.length;
+    $('table-topic').textContent = topic;
+    $('words').replaceChildren(...entries.map((e) =>
+      h('li', { className: e.win ? 'win' : 'lost' },
+        h('span', { className: 'w', textContent: e.text }),
+        h('span', { className: 'v', textContent: count(e.votes, 'voto', 'voti') }),
+        h('span', { className: 'by', textContent: `${list(e.by)} ${e.by.length > 1
+          ? (e.win ? 'scartano' : 'riprendono') : (e.win ? 'scarta' : 'riprende')} la ${e.letter}` }))));
+  }
+  $('standings').replaceChildren(...[...players].sort((a, b) => a.cards - b.cards).map((p) =>
+    h('li', { className: p.on ? '' : 'off' },
+      h('span', { textContent: p.name + (p.on ? '' : ' (non collegato)') }),
+      h('span', { className: 'pips', role: 'img', ariaLabel: count(p.cards, 'carta', 'carte') },
+        ...Array.from({ length: RULES.cards }, (_, i) => h('i', { className: i < p.cards ? '' : 'no' }))))));
+
+  $('ready').hidden = over && !me.host;
+  $('ready').textContent = over ? 'Gioca ancora' : 'Ci sono';
+  const enough = players.filter((p) => p.on).length >= RULES.minPlayers;
+  $('ready').disabled = over && !enough;
+  const waitingFor = players.filter((p) => p.on && !p.done && p.id !== me.id).length;
+  $('table-wait').textContent = over
+    ? me.host ? (enough ? '' : 'Servono almeno 3 giocatori collegati.') : `Per un’altra partita, aspetta ${players.find((p) => p.host).name}.`
+    : waitingFor === 0 ? 'Gli altri aspettano te.' : '';
+  show('table');
+  if (fresh) $('table-title').focus({ preventScroll: true });
+}
+
+$('ready').addEventListener('click', () => {
+  if (view.phase === 'end') return session.act('start');
+  tapped = view.round;
+  sent = false;
+  waiting();
+  // Il focus deve partire da questo tocco, o su iPhone la tastiera non si apre.
+  $('word').value = '';
+  $('word').focus({ preventScroll: true });
+  session.act('ready');
+});
+
+function waiting() {
+  const { players, me } = view;
+  const missing = players.filter((p) => p.on && !p.done && p.id !== me.id).map((p) => p.name);
+  $('play').dataset.step = 'wait';
+  $('topic').textContent = !missing.length ? 'Si parte'
+    : missing.length > 3 ? `Mancano ${missing.length} giocatori` : `Aspettiamo ${list(missing)}`;
+  $('seconds').textContent = '';
+  $('hint').textContent = 'L’argomento esce quando ci siete tutti.';
+  $('play-hand').replaceChildren(...cards(me.cards));
+  $('force').hidden = !me.host || !missing.length;
+  $('fill').style.transform = '';
+  show('play');
+}
+$('force').addEventListener('click', () => {
+  $('word').focus({ preventScroll: true });
+  session.act('force');
+});
+
+function write(fresh) {
+  const { phase, topic, me, players } = view;
+  $('force').hidden = true;
+  if (fresh) {
+    $('word').value = '';
+    sent = !!me.word;
+    $('play-hand').replaceChildren(...cards(me.cards));
+    if (phase === 'write') {
+      $('topic').textContent = topic;
+      if (!sent) navigator.vibrate?.(60);
+    }
+    show('play');
+    if (!sent) $('word').focus({ preventScroll: true });
+  }
+  if (me.word) sent = true;
+  $('play').dataset.step = phase === 'count' ? 'count' : sent ? 'sent' : 'write';
+  if (phase === 'count') $('hint').textContent = '';
+  else if (sent) {
+    if (me.word) $('word').value = me.word;
+    lift(me.letter);
+    const on = players.filter((p) => p.on);
+    $('hint').textContent = `Inviata. Hanno scritto in ${on.filter((p) => p.done).length} su ${on.length}.`;
+  } else typing();
+}
+
+function lift(letter) {
+  for (const c of $('play-hand').children) {
+    const match = c.textContent && c.textContent === letter;
+    c.classList.toggle('up', !!match);
+    c.classList.toggle('dim', !!letter && !match && !c.classList.contains('gone'));
+  }
+}
+
+function typing() {
+  if (!view || view.phase !== 'write' || sent) return;
+  const c = checkWord($('word').value, view.me.cards);
+  lift(view.me.cards.includes(c.letter) ? c.letter : '');
+  $('hint').textContent = c.why === 'letter'
+    ? `Non hai la ${c.letter}. Inizia con ${view.me.cards.join(', ').replace(/, ([A-Z])$/, ' o $1')}.`
+    : c.why === 'empty' ? 'Inizia con una delle tue lettere.' : '';
+}
+$('word').addEventListener('input', () => {
+  if (view?.phase !== 'write' || sent) $('word').value = sent ? view.me.word : '';
+  typing();
+});
+
+function submit() {
+  if (view?.phase !== 'write' || sent) return;
+  const c = checkWord($('word').value, view.me.cards);
+  if (!c.ok) return typing();
+  sent = true;
+  Object.assign(view.me, { word: c.word, letter: c.letter });
+  session.act('word', c.word);
+  write(false);
+}
+$('write').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
+$('send').addEventListener('pointerdown', (e) => e.preventDefault()); // la tastiera resta aperta
+
+const SCRIBBLE = '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M9 60C2 26 34 5 62 6c28 1 38 22 35 48-3 28-34 42-60 40C12 92 1 74 5 48 9 24 32 11 60 9"/></svg>';
+
+function vote(fresh) {
+  const { topic, entries, votes, me, players } = view;
+  if (fresh) {
+    picks = [];
+    $('word').blur();
+    $('vote-topic').textContent = topic;
+    $('ballot').replaceChildren(...entries.map((e) => {
+      const w = h('span', { className: 'w', textContent: e.text });
+      w.insertAdjacentHTML('beforeend', SCRIBBLE);
+      const b = h('button', { type: 'button', className: e.mine ? 'mine' : '' }, w,
+        e.mine ? h('span', { className: 'note', textContent: 'la tua' }) : null);
+      b.dataset.id = e.id;
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => pick(e.id));
+      return h('li', {}, b);
+    }));
+  }
+  const done = me.voted || !votes;
+  const on = players.filter((p) => p.on);
+  $('vote-help').textContent = !votes
+    ? 'C’è solo la tua parola: decidono gli altri.'
+    : votes === 1 ? 'Cerchia la parola che preferisci.' : `Cerchia fino a ${votes} parole.`;
+  for (const b of $('ballot').querySelectorAll('button')) {
+    b.setAttribute('aria-pressed', String(picks.includes(b.dataset.id)));
+    b.disabled = done || b.classList.contains('mine');
+  }
+  $('cast').hidden = done;
+  $('cast').textContent = picks.length
+    ? `Vota ${count(picks.length, 'parola', 'parole')}` : 'Non votare nessuna parola';
+  voteNote(done ? `Voti: ${on.filter((p) => p.done).length} su ${on.length}.` : '');
+  show('vote');
+}
+function voteNote(text) {
+  const s = Math.ceil((endsAt - performance.now()) / 1000);
+  const left = s > 0 && s <= 30 ? `Restano ${count(s, 'secondo', 'secondi')}.` : '';
+  $('vote-wait').dataset.text = text;
+  $('vote-wait').textContent = [text, left].filter(Boolean).join(' ');
+}
+
+function pick(id) {
+  if (picks.includes(id)) picks = picks.filter((p) => p !== id);
+  else picks = [...picks, id].slice(-view.votes); // oltre il limite cade il voto più vecchio
+  vote(false);
+}
+function cast() {
+  if (view?.phase !== 'vote' || view.me.voted || !view.votes) return;
+  view.me.voted = true;
+  session.act('vote', picks);
+  if (view.phase === 'vote') vote(false);
+}
+$('cast').addEventListener('click', cast);
+
+// --------------------------------------------------------------- orologio
+
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let lastSecond = '';
+function clock() {
+  requestAnimationFrame(clock);
+  if (!view) return;
+  const left = Math.max(0, endsAt - performance.now());
+  const s = String(Math.ceil(left / 1000));
+  if (view.phase === 'count') {
+    if ($('topic').textContent !== s) $('topic').textContent = s === '0' ? '1' : s;
+    $('seconds').textContent = '';
+    $('fill').style.transform = 'scaleY(0)';
+  } else if (view.phase === 'write') {
+    const part = 1 - (still.matches ? Math.ceil(left / 1000) * 1000 : left) / RULES.writeMs;
+    $('fill').style.transform = `scaleY(${Math.min(1, Math.max(0, part))})`;
+    $('seconds').textContent = Math.min(10, +s);
+    if (!left && !sent) submit();
+  } else if (view.phase === 'vote' && s !== lastSecond) {
+    voteNote($('vote-wait').dataset.text ?? '');
+    if (!left) cast();
+  }
+  lastSecond = s;
+}
+requestAnimationFrame(clock);
+
+// ------------------------------------------------------------ si comincia
+
+const seat = remember.seat;
+const saved = savedRoom();
+home();
+if (seat?.host && saved?.code === seat.code) {
+  busy(true, [$('resume'), 'Riapro la stanza…']);
+  host(seat.name, saved);
+} else if (seat && !seat.host) {
+  busy(true);
+  join(seat.code, seat.name);
+}
+window.addEventListener('pagehide', () => { if (view?.phase === 'end' && session?.isHost) forgetRoom(); });
