@@ -579,7 +579,8 @@ export class Game {
       topic: next === 'complete' ? this.#drawFrom('gapDeck', this.gaps)
         : next === 'telepathy' ? this.#drawFrom('teleDeck', this.tele)
         : this.#drawFrom('deck', this.topics),
-      vibe: next === 'telepathy' || !this.vibes.length ? '' : this.#drawFrom('vibeDeck', this.vibes),
+      vibe: next === 'telepathy' || !this.vibes.length ? ''
+        : (this.s.lastVibe = this.#drawFrom('vibeDeck', this.vibes, this.s.lastVibe)),
       turnMs: next === 'double' ? Math.ceil((writeMs * RULES.doubleTime) / 1000) * 1000 : writeMs,
       places: placesFor(this.on.length, this.s.wanted),
     });
@@ -593,8 +594,13 @@ export class Game {
     this.#go('count', now + RULES.countMs);
   }
 
-  #drawFrom(name, list) {
-    if (!this.s[name]?.length) this.s[name] = shuffle(list.keys(), this.rng);
+  /** `last` è l'ultimo uscito: a mazzo finito non deve ripartire da quello. */
+  #drawFrom(name, list, last) {
+    this.s[name] = (this.s[name] ?? []).filter((i) => i < list.length); // l'elenco può essersi accorciato
+    if (!this.s[name].length) {
+      this.s[name] = shuffle(list.keys(), this.rng);
+      if (list[this.s[name].at(-1)] === last) this.s[name].reverse();
+    }
     return list[this.s[name].pop()];
   }
 

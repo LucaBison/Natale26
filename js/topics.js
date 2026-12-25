@@ -1254,21 +1254,11 @@ export const TELE_18 = [
 // La vibe di ogni turno: come deve suonare la risposta. La giudica chi vota, il gioco non controlla.
 export const VIBES = [
   'meme', 'serio', 'lunghissssssimo', 'parola singola', 'poetico',
-  'drammatico', 'romantico', 'in rima', 'in dialetto', 'esagerato',
-  'assurdo', 'epico', 'misterioso', 'elegantissimo', 'disperato',
-  'arrabbiato', 'passivo-aggressivo', 'complottista', 'motivazionale', 'triste',
-  'troppo ottimista', 'pigro', 'da nonna', 'da bambino', 'da boomer',
-  'da influencer', 'da telegiornale', 'da film horror', 'da avvocato', 'da chef stellato',
-  'da telecronaca', 'da slogan', 'da proverbio', 'da titolo di giornale', 'da messaggio vocale',
-  'da recensione cattiva', 'da fiaba', 'da medioevo', 'da fantascienza', 'da zio al cenone',
-  'da primo della classe', 'da riunione noiosa', 'tutto al diminutivo', 'una domanda', 'un ordine',
-  'una bugia palese', 'un complimento', 'un insulto gentile', 'con un numero', 'con un animale',
-  'con un cibo', 'con un nome proprio',
+  'drammatico', 'assurdo', 'passivo-aggressivo', 'da nonna', 'da telegiornale',
 ];
 
-// In più, solo nelle stanze 18+.
+// Quelle delle stanze 18+.
 export const VIBES_18 = [
-  'malizioso', 'senza filtri', 'sfacciato', 'da ubriaco', 'da ex',
-  'da tre di notte', 'con doppio senso', 'da chat segreta', 'da primo appuntamento', 'finto innocente',
-  'da addio al celibato', 'da confessione',
+  'meme', 'serio', 'lunghissssssimo', 'parola singola', 'poetico',
+  'drammatico', 'assurdo', 'malizioso', 'da ex', 'senza filtri',
 ];

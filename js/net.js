@@ -65,7 +65,7 @@ export class HostSession extends Session {
     this.usable = false; // qualcuno può entrare, in un modo o nell'altro
     this.tries = 0;
     const adult = saved ? saved.state.adult : rules.adult;
-    const decks = adult ? { topics: TOPICS_18, gaps: GAPS_18, tele: TELE_18, vibes: [...VIBES, ...VIBES_18] } : { topics: TOPICS, gaps: GAPS, tele: TELE, vibes: VIBES };
+    const decks = adult ? { topics: TOPICS_18, gaps: GAPS_18, tele: TELE_18, vibes: VIBES_18 } : { topics: TOPICS, gaps: GAPS, tele: TELE, vibes: VIBES };
     this.game = new Game({ code: this.code, ...decks, ...rules, idea, state: saved?.state ?? null });
     if (saved) {
       // Gli altri rientrano da soli entro pochi secondi.

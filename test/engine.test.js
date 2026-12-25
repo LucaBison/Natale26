@@ -806,11 +806,11 @@ test('una stanza salvata prima di questa scelta resta a uno ogni 3', () => {
   assert.equal(new Game({ topics: TOPICS, state: old }).s.every, 3);
 });
 
-test('ogni turno ha una vibe diversa, tranne Telepatia, e si vede insieme all’argomento', () => {
+test('ogni turno ha una vibe, tranne Telepatia: escono tutte prima di ripetersi', () => {
   const g = setup(3, null, { vibes: VIBES, every: 2 });
   const seen = [];
   let t = 0;
-  for (let round = 1; round <= 40; round++) {
+  for (let round = 1; round <= 70; round++) {
     const w = toWrite(g, t);
     const { topic, vibe } = g.view('p1', w);
     assert.ok(topic);
@@ -820,11 +820,11 @@ test('ogni turno ha una vibe diversa, tranne Telepatia, e si vede insieme all’
     alive(g, t); g.tick(t); g.tick(t + 1);
     t += 10;
   }
-  assert.equal(new Set(seen).size, seen.length);
-  g.start(); g.s.phase = 'deal';
+  for (let i = 0; i + 10 <= seen.length; i += 10) assert.equal(new Set(seen.slice(i, i + 10)).size, 10);
+  assert.ok(seen.every((x, i) => x !== seen[i - 1]));
+  g.s.phase = 'deal';
   assert.equal(g.view('p1', t).vibe, '');
-  const all = [...VIBES, ...VIBES_18];
-  assert.equal(new Set(all).size, all.length);
+  for (const list of [VIBES, VIBES_18]) assert.equal(new Set(list).size, 10);
 });
 
 test('una stanza salvata prima delle vibe continua a funzionare', () => {
@@ -862,4 +862,11 @@ test('nel doppio si cambia una risposta senza toccare l’altra', () => {
   assert.equal(g.word('p1', 'asino', t + 300, 300, 1), false); // la A è già nell'altra
   assert.ok(g.word('p1', 'cane', t + 400, 400, 1));
   assert.deepEqual(g.player('p1').answers.map((a) => a.text), ['ape', 'cane']);
+});
+
+test('una stanza aperta con più vibe di adesso continua a funzionare', () => {
+  const g = setup(3, null, { vibes: VIBES });
+  g.s.vibeDeck = [2, 40, 51];
+  toWrite(g, 0);
+  assert.equal(g.s.vibe, VIBES[2]);
 });
