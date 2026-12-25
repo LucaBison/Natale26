@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, RULES, SPECIALS, STAKES, checkPlay, checkWord, deal, dealEven, mask, placesFor, points, writeTime } from '../js/engine.js';
 import { IDEAS, idea } from '../js/ideas.js';
-import { GAPS, GAPS_18, TELE, TELE_18, TOPICS, TOPICS_18 } from '../js/topics.js';
+import { GAPS, GAPS_18, TELE, TELE_18, TOPICS, TOPICS_18, VIBES, VIBES_18 } from '../js/topics.js';
 
 const setup = (n, hands, rules = {}) => {
   const g = new Game({ code: '1234', topics: TOPICS, gaps: GAPS, tele: TELE, ...rules });
@@ -804,4 +804,34 @@ test('una stanza salvata prima di questa scelta resta a uno ogni 3', () => {
   const old = structuredClone(g.s);
   delete old.every;
   assert.equal(new Game({ topics: TOPICS, state: old }).s.every, 3);
+});
+
+test('ogni turno ha una vibe diversa, tranne Telepatia, e si vede insieme all’argomento', () => {
+  const g = setup(3, null, { vibes: VIBES, every: 2 });
+  const seen = [];
+  let t = 0;
+  for (let round = 1; round <= 40; round++) {
+    const w = toWrite(g, t);
+    const { topic, vibe } = g.view('p1', w);
+    assert.ok(topic);
+    if (g.s.special === 'telepathy') assert.equal(vibe, '');
+    else { assert.ok(VIBES.includes(vibe)); seen.push(vibe); }
+    t = w + g.s.turnMs + RULES.graceMs + 1;
+    alive(g, t); g.tick(t); g.tick(t + 1);
+    t += 10;
+  }
+  assert.equal(new Set(seen).size, seen.length);
+  g.start(); g.s.phase = 'deal';
+  assert.equal(g.view('p1', t).vibe, '');
+  const all = [...VIBES, ...VIBES_18];
+  assert.equal(new Set(all).size, all.length);
+});
+
+test('una stanza salvata prima delle vibe continua a funzionare', () => {
+  const g = setup(3);
+  const old = structuredClone(g.s);
+  delete old.vibeDeck; delete old.vibe;
+  const again = new Game({ topics: TOPICS, gaps: GAPS, tele: TELE, vibes: VIBES, state: old });
+  toWrite(again, 0);
+  assert.ok(VIBES.includes(again.s.vibe));
 });

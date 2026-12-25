@@ -248,14 +248,20 @@ h1 {
 .ballot .chip[aria-pressed='true'] { background: var(--inchiostro); }
 #choice .card[aria-pressed='true'] { background: var(--inchiostro); color: #fff; }
 .btn-ink { background: var(--inchiostro); color: #fff; margin-top: 1rem; }
-#special { font-weight: 900; font-size: 1.25rem; line-height: 1.1; color: var(--legno); }
+#special { font-weight: 900; font-size: 1.125rem; font-stretch: 80%; line-height: 1.1; color: var(--legno); }
 #special:empty { display: none; }
+
+/* La vibe del turno: un banner sotto l'argomento, uguale mentre si scrive, si vota e si leggono i risultati. */
+.vibe { width: fit-content; max-width: 100%; transform: rotate(-2deg); background: var(--legno); color: var(--inchiostro); border-radius: .3rem; padding: .35rem .7rem .15rem; font-weight: 600; font-size: 1.0625rem; line-height: 1.15; }
+.vibe strong { font-weight: 900; }
+#vote-vibe { margin-bottom: .75rem; }
+#table-vibe { margin-top: .6rem; }
 
 /* ---- dieci secondi ---- */
 .play {
   position: fixed;
   inset: var(--top, 0) 0 auto;
-  --head: clamp(6rem, 29vw, 10.5rem);
+  --head: clamp(7rem, 34vw, 12rem);
   height: var(--vh);
   overflow: hidden;
   background: var(--blu);
@@ -263,9 +269,10 @@ h1 {
 }
 /* Lo sfondo è il timer: il rosso sale e a zero ha coperto il blu. */
 #fill { position: absolute; inset: 0; background: var(--rosso); transform: scaleY(0); transform-origin: bottom; }
-.play .col { position: relative; height: 100%; display: flex; flex-direction: column; gap: .75rem; padding-block: calc(1rem + env(safe-area-inset-top)) 1rem; }
+.play .col { position: relative; height: 100%; display: flex; flex-direction: column; gap: .75rem; padding-block: calc(.75rem + env(safe-area-inset-top)) 1rem; }
 /* Altezza fissa, uguale con o senza tastiera e per ogni argomento: il campo sotto non si muove mai. */
 #play-top { height: var(--head); display: flex; flex-direction: column; gap: .35rem; }
+#vibe { margin-top: auto; }
 .play-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: start; }
 #topic { font-size: var(--fs, 1.5rem); font-stretch: 82%; }
 #seconds { min-width: 2ch; text-align: right; font-weight: 900; font-stretch: 82%; font-size: clamp(3rem, 15vw, 5rem); line-height: .8; font-variant-numeric: tabular-nums; }
@@ -295,7 +302,7 @@ h1 {
 .play .card.gone { border-color: rgb(255 255 255 / .5); }
 /* In attesa il campo è vuoto: al suo posto, sempre sopra la tastiera, c'è il comando di chi ospita. */
 .play[data-step='wait'] #word { border-color: transparent; }
-#force { position: absolute; top: calc(1.75rem + env(safe-area-inset-top) + var(--head)); min-height: 3.5rem; }
+#force { position: absolute; top: calc(1.5rem + env(safe-area-inset-top) + var(--head)); min-height: 3.5rem; }
 
 /* ---- scommesse ---- */
 .dial { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: .35rem; align-items: center; margin-bottom: .75rem; }
@@ -309,7 +316,8 @@ h1 {
 #renew-note:empty { display: none; }
 /* Con la tastiera aperta lo spazio è poco: gli aiuti ci stanno stringendo i margini. */
 .play.staked .col { gap: .5rem; padding-bottom: .5rem; }
-.play.staked #force { top: calc(1.5rem + env(safe-area-inset-top) + var(--head)); }
+.play.staked .card { height: clamp(3.125rem, calc(var(--vh) * .16), 7rem); }
+.play.staked #force { top: calc(1.25rem + env(safe-area-inset-top) + var(--head)); }
 #aids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 #aids button { min-height: 2.25rem; padding: .3rem .15rem .1rem; background: var(--legno); color: var(--inchiostro); border: 0; border-radius: .4rem; font-weight: 800; font-size: .875rem; font-stretch: 82%; line-height: 1.1; white-space: nowrap; }
 #aids button:disabled { background: none; color: inherit; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .5); }

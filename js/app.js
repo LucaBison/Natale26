@@ -97,11 +97,17 @@ function fit() {
 if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
 addEventListener('resize', () => sizeTopic());
 
+/** Il banner con la vibe del turno. Senza vibe non c'è. */
+function setVibe(id, vibe) {
+  $(id).hidden = !vibe;
+  $(id).replaceChildren('Vibe: ', h('strong', { textContent: vibe ?? '' }));
+}
+
 /** Lo spazio sopra il campo è fisso: è il testo che prende la misura più grande che ci sta. */
 function sizeTopic() {
   if ($('play').hidden) return;
   const topic = $('topic');
-  const room = $('play-top').clientHeight - ($('special').offsetHeight ? $('special').offsetHeight + 6 : 0);
+  const room = $('play-top').clientHeight - ['special', 'vibe'].reduce((n, id) => n + ($(id).offsetHeight && $(id).offsetHeight + (id === 'vibe' ? 10 : 6)), 0);
   let size = $('play').dataset.step === 'count' ? room / .8 : Math.min(44, Math.max(26, innerWidth * .08));
   do topic.style.setProperty('--fs', `${size}px`);
   while ((topic.offsetHeight > room || topic.scrollWidth > topic.clientWidth) && (size -= 1) >= 14);
@@ -570,6 +576,7 @@ function table(fresh) {
   if (fresh) {
     $('table-words').hidden = !entries.length;
     $('table-topic').textContent = topic;
+    setVibe('table-vibe', view.vibe);
     $('words').replaceChildren(...entries.map((e) => row(e, top)));
   }
   $('standings').replaceChildren(...[...players].sort((a, b) => a.cards - b.cards).map((p) =>
@@ -715,6 +722,7 @@ function waiting() {
   fillHand($('play-hand'), me.cards, (l) => (got(l) ? 'new' : ''), view.next);
   $('force').hidden = !me.host || !missing.length;
   $('fill').style.transform = '';
+  setVibe('vibe', '');
   aids();
   show('play');
   sizeTopic();
@@ -804,6 +812,7 @@ function write(fresh) {
     if (!done()) $('word').focus({ preventScroll: true });
   }
   $('play').dataset.step = phase === 'count' ? 'count' : done() ? 'sent' : 'write';
+  setVibe('vibe', phase === 'write' ? view.vibe : '');
   if (phase === 'count') $('topic').textContent = String(Math.max(1, Math.ceil(view.left / 1000)));
   sizeTopic();
   if (phase === 'count') $('hint').textContent = SPECIAL[special]?.short ?? '';
@@ -885,7 +894,8 @@ function vote(fresh) {
     picks = { ...me.votes };
     $('word').blur();
     $('vote-topic').textContent = topic;
-    $('vote-ask').textContent = !contest ? 'Quali risposte valgono?'
+    setVibe('vote-vibe', view.vibe);
+    $('vote-ask').textContent = !contest ? `Quali risposte valgono?${view.vibe ? ' Conta anche la vibe.' : ''}`
       : entries[0].mine ? `${contest.by} contesta la tua risposta. ${entries[0].open ? 'Siete in due: si annulla solo se sei d’accordo.' : 'Decidono gli altri.'}`
       : contest.opened && players.filter((p) => p.on).length < 3 ? `Contesti la risposta di ${contest.author}. Si annulla solo se è d’accordo.`
       : contest.opened ? `Contesti la risposta di ${contest.author}. Decidete insieme.`

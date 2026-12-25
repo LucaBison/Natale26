@@ -13,7 +13,7 @@
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=24">
+  <link rel="stylesheet" href="css/style.css?v=25">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -100,7 +100,7 @@
         <h2>Come si gioca</h2>
         <ol>
           <li>Ognuno riceve cinque lettere. Sono diverse, ma con lo stesso totale di punti per tutti.</li>
-          <li>Esce un argomento. Rispondi in pochi secondi con una parola o una frase breve che inizia con una delle tue lettere.</li>
+          <li>Esce un argomento con la sua vibe, per esempio «meme», «serio» o «parola singola». Rispondi in pochi secondi e in tema con una parola o una frase breve che inizia con una delle tue lettere.</li>
           <li>Se la tua risposta passa, scarti la carta. Se non passa, te la riprendi.</li>
           <li>Vince chi finisce le carte.</li>
         </ol>
@@ -185,6 +185,7 @@
       </section>
       <section id="table-words" hidden>
         <h3 id="table-topic"></h3>
+        <p id="table-vibe" class="vibe" hidden></p>
         <ol id="words" class="words"></ol>
       </section>
       <section>
@@ -214,9 +215,10 @@
           <h2 id="topic" aria-live="assertive"></h2>
           <span id="seconds" role="timer"></span>
         </div>
+        <p id="vibe" class="vibe" aria-live="assertive" hidden></p>
       </div>
       <form id="write" autocomplete="off">
-        <input id="word" aria-label="La tua risposta" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" enterkeyhint="send">
+        <input id="word" aria-label="La tua risposta" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" enterkeyhint="send">
         <button id="send" class="btn btn-white" type="submit">Invia</button>
       </form>
       <p id="hint" class="hint"></p>
@@ -229,6 +231,7 @@
   <main id="vote" class="screen paper" hidden>
     <div class="col">
       <h2 id="vote-topic"></h2>
+      <p id="vote-vibe" class="vibe" hidden></p>
       <p id="vote-ask"></p>
       <ul id="ballot" class="ballot"></ul>
     </div>
@@ -255,13 +258,13 @@
   <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
   <script type="importmap">
     { "imports": {
-      "./js/relay.js": "./js/relay.js?v=24",
-      "./js/engine.js": "./js/engine.js?v=24",
-      "./js/net.js": "./js/net.js?v=24",
-      "./js/ideas.js": "./js/ideas.js?v=24",
-      "./js/topics.js": "./js/topics.js?v=24"
+      "./js/relay.js": "./js/relay.js?v=25",
+      "./js/engine.js": "./js/engine.js?v=25",
+      "./js/net.js": "./js/net.js?v=25",
+      "./js/ideas.js": "./js/ideas.js?v=25",
+      "./js/topics.js": "./js/topics.js?v=25"
     } }
   </script>
-  <script type="module" src="js/app.js?v=24"></script>
+  <script type="module" src="js/app.js?v=25"></script>
 </body>
 </html>
