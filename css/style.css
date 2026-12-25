@@ -132,7 +132,7 @@ h1 {
 #create-fields .tabs { margin-bottom: 0; }
 #style-note { line-height: 1.35; }
 .home-rules h3 { margin: 1.5rem 0 .35rem; }
-.home-rules h3 + p + p { margin-top: 1.5rem; }
+.home-rules p + p { margin-top: .6rem; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #fff; border-radius: .4rem; overflow: hidden; margin-bottom: .5rem; }
 .tabs input { position: absolute; opacity: 0; pointer-events: none; }
 .tabs label { display: grid; place-items: center; min-height: 3.25rem; padding: .3rem .5rem 0; text-align: center; cursor: pointer; }
@@ -181,6 +181,7 @@ h1 {
 }
 .card.up { transform: translateY(-14%) rotate(-3deg); }
 .card.dim { opacity: .45; }
+.card.new { background: var(--legno); color: var(--inchiostro); animation: back .5s cubic-bezier(.2, 1.3, .5, 1) both; }
 .card.back { background: var(--rosso); color: #fff; animation: back .5s .15s cubic-bezier(.2, 1.3, .5, 1) both; }
 .card.gone { background: none; border-style: dashed; color: transparent; }
 @keyframes back { from { transform: translateY(-120%) rotate(18deg); opacity: 0; } }
@@ -214,6 +215,17 @@ h1 {
 .ended .pips i.no { background: none; border-color: #9fb0f5; }
 .ended .bar { background: var(--blu); border-color: #fff; }
 .ended .btn-blue { background: #fff; color: var(--blu); }
+
+/* ---- round speciali: il giallo del legno della matita ---- */
+#table section.note { background: var(--legno); border-radius: .5rem; padding: 1.1rem 1rem 1rem; margin-block: 1.5rem; color: var(--inchiostro); }
+.note h3 { margin-bottom: .35rem; }
+#swap p { font-weight: 700; margin-top: .75rem; }
+#swap .hand { margin-block: .35rem 0; }
+#swap .card { width: 100%; padding: .12em 0 0; font-size: clamp(1.75rem, 9vw, 3rem); }
+#swap .card[aria-pressed='true'] { background: var(--inchiostro); color: #fff; }
+.btn-ink { background: var(--inchiostro); color: #fff; margin-top: 1rem; }
+#special { font-weight: 900; font-size: 1.25rem; line-height: 1.1; color: var(--legno); }
+#special:empty { display: none; }
 
 /* ---- dieci secondi ---- */
 .play {

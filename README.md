@@ -26,6 +26,14 @@ Chi crea la stanza sceglie la modalità, il tempo per rispondere (dieci secondi,
 - Per annullarla servono più ✕ che ✓, e almeno due ✕. Se c'era una risposta successiva, passa quella.
 - Anche la vittoria si può contestare, finché tutti non confermano il risultato.
 
+### Round speciali
+
+Ne arriva uno ogni tre turni, annunciato nel turno prima. Escono tutti i tipi prima di ripetersi.
+
+- **Vale doppio!** Il tempo cresce della metà e ognuno può dare due risposte, con due lettere diverse. Raddoppiano anche i posti, quindi si possono scartare due carte.
+- **Swap!** Chi passa può cambiare una delle carte che gli restano con una di tre lettere nuove.
+- **Completa!** Al posto dell'argomento c'è una frase con uno spazio da riempire.
+
 ### In entrambe
 
 - Il tempo è misurato sul telefono di chi risponde, da quando vede l'argomento. Una rete lenta non fa perdere il posto.
@@ -44,7 +52,7 @@ In ogni caso chi ha creato la stanza deve restare sulla pagina: se la chiude, la
 | File | Contenuto |
 | --- | --- |
 | `js/engine.js` | Regole e turni. Tempi e numero di carte sono in `RULES` |
-| `js/topics.js` | Gli argomenti, uno per riga: `TOPICS` per tutti, `TOPICS_18` per adulti |
+| `js/topics.js` | Gli argomenti, uno per riga: `TOPICS` per tutti, `TOPICS_18` per adulti. `GAPS` e `GAPS_18` sono le frasi da completare |
 | `js/net.js` | Stanze e collegamento tra i telefoni |
 | `js/relay.js` | Collegamento di riserva |
 | `js/app.js` | Schermate |

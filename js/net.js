@@ -1,8 +1,8 @@
 // Il telefono di chi crea la stanza fa da server: tiene lo stato e lo manda agli altri
 // con WebRTC (PeerJS). Il server pubblico di PeerJS serve solo a farli incontrare.
 // Chi non riesce a collegarsi così passa dal collegamento di riserva (relay.js).
-import { Game } from './engine.js';
-import { TOPICS, TOPICS_18 } from './topics.js';
+import { Game, VERSION } from './engine.js';
+import { GAPS, GAPS_18, TOPICS, TOPICS_18 } from './topics.js';
 import { BROKERS, dial, listen } from './relay.js';
 
 const PREFIX = 'scartalettere-';
@@ -63,8 +63,9 @@ export class HostSession extends Session {
     this.resumed = !!saved;
     this.usable = false; // qualcuno può entrare, in un modo o nell'altro
     this.tries = 0;
-    const topics = (saved ? saved.state.adult : rules.adult) ? TOPICS_18 : TOPICS;
-    this.game = new Game({ code: this.code, topics, ...rules, state: saved?.state ?? null });
+    const adult = saved ? saved.state.adult : rules.adult;
+    const decks = adult ? { topics: TOPICS_18, gaps: GAPS_18 } : { topics: TOPICS, gaps: GAPS };
+    this.game = new Game({ code: this.code, ...decks, ...rules, state: saved?.state ?? null });
     if (saved) {
       // Gli altri rientrano da soli entro pochi secondi.
       for (const p of this.game.s.players) p.seen = Date.now() + 6_000;
@@ -173,6 +174,7 @@ export class HostSession extends Session {
     if (m?.t === 'ready') this.game.ready(id);
     else if (m?.t === 'word') this.game.word(id, m.v?.text ?? m.v, now, m.v?.ms);
     else if (m?.t === 'contest') this.game.contest(id, m.v);
+    else if (m?.t === 'swap') this.game.swap(id, m.v?.out, m.v?.into);
     else if (m?.t === 'vote') this.game.vote(id, m.v?.id, m.v?.yes);
   }
 
@@ -259,7 +261,8 @@ export class GuestSession extends Session {
     conn.on('data', (m) => {
       if (this.closed || conn !== this.conn) return;
       this.last = Date.now();
-      if (m?.t === 'view') {
+      if (m?.t === 'view' && m.v.version !== VERSION) this.onFail('version');
+      else if (m?.t === 'view') {
         clearTimeout(this.limit);
         const back = this.inside && !this.here; // rientrato: qualche tocco può essersi perso
         this.inside = this.here = true;

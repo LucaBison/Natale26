@@ -13,7 +13,7 @@
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -86,6 +86,10 @@
           <li>Chi passa il turno scarta la carta. Gli altri se la riprendono.</li>
           <li>Vince chi finisce le carte.</li>
         </ol>
+        <h3>Round speciali, uno ogni tre</h3>
+        <p><strong>Vale doppio!</strong> Il 50% di tempo in più e due risposte a testa: puoi scartare due carte.</p>
+        <p><strong>Swap!</strong> Chi passa cambia una delle sue carte con una di tre lettere nuove.</p>
+        <p><strong>Completa!</strong> Al posto dell’argomento c’è una frase con un buco da riempire.</p>
         <h3>Modalità chill</h3>
         <p>Si arriva sempre in fondo al tempo, poi si vota ogni risposta senza sapere di chi è. Passano le tre più votate. A pari voti passa la più veloce.</p>
         <h3>Modalità a tempo</h3>
@@ -121,6 +125,18 @@
       <h2 id="table-title" tabindex="-1"></h2>
       <p id="table-sub" class="lead"></p>
       <div id="table-hand" class="hand"></div>
+      <section id="swap" class="note" hidden>
+        <h3>Swap! Cambia una carta</h3>
+        <p>Dai via</p>
+        <div id="swap-out" class="hand"></div>
+        <p>Prendi</p>
+        <div id="swap-in" class="hand"></div>
+        <button id="swap-go" class="btn btn-ink" type="button"></button>
+      </section>
+      <section id="next" class="note" hidden>
+        <h3 id="next-name"></h3>
+        <p id="next-text"></p>
+      </section>
       <section id="table-words" hidden>
         <h3 id="table-topic"></h3>
         <ol id="words" class="words"></ol>
@@ -140,6 +156,7 @@
   <main id="play" class="screen play" hidden>
     <div id="fill" aria-hidden="true"></div>
     <div class="col">
+      <p id="special"></p>
       <div class="play-head">
         <h2 id="topic" aria-live="assertive"></h2>
         <span id="seconds" role="timer"></span>
@@ -171,12 +188,12 @@
   <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
   <script type="importmap">
     { "imports": {
-      "./js/relay.js": "./js/relay.js?v=10",
-      "./js/engine.js": "./js/engine.js?v=10",
-      "./js/net.js": "./js/net.js?v=10",
-      "./js/topics.js": "./js/topics.js?v=10"
+      "./js/relay.js": "./js/relay.js?v=11",
+      "./js/engine.js": "./js/engine.js?v=11",
+      "./js/net.js": "./js/net.js?v=11",
+      "./js/topics.js": "./js/topics.js?v=11"
     } }
   </script>
-  <script type="module" src="js/app.js?v=10"></script>
+  <script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

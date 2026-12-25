@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, RULES, checkWord, deal, placesFor, writeTime } from '../js/engine.js';
-import { TOPICS, TOPICS_18 } from '../js/topics.js';
+import { Game, RULES, SPECIALS, checkWord, deal, placesFor, writeTime } from '../js/engine.js';
+import { GAPS, GAPS_18, TOPICS, TOPICS_18 } from '../js/topics.js';
 
 const setup = (n, hands, rules = {}) => {
-  const g = new Game({ code: '1234', topics: TOPICS, ...rules });
+  const g = new Game({ code: '1234', topics: TOPICS, gaps: GAPS, ...rules });
   for (let i = 0; i < n; i++) g.join('s' + i, 'G' + i, 0, i === 0);
   g.start();
   g.s.players.forEach((p, i) => { p.cards = [...(hands?.[i] ?? ['A', 'B', 'C', 'D', 'E'])]; });
@@ -44,7 +44,7 @@ test('la prima lettera decide la carta, accenti compresi', () => {
 const toVote = (g, words, t = 0) => {
   t = toWrite(g, t);
   words.forEach((w, i) => w && g.word('p' + (i + 1), w, t + 100 + i));
-  t += g.s.writeMs + RULES.graceMs;
+  t += g.s.turnMs + RULES.graceMs;
   alive(g, t);
   g.tick(t);
   return t;
@@ -101,7 +101,7 @@ test('il tempo dichiarato non può superare il ritardo ammesso', () => {
   g.word('p1', 'ape', t + 5000, -50);
   g.word('p2', 'bue', t + 5000, 99999);
   g.word('p3', 'cane', t + 5000);
-  assert.deepEqual(g.s.players.map((p) => p.ms), [5000 - RULES.lagMs, 5000, 5000]);
+  assert.deepEqual(g.s.players.map((p) => p.answers[0].ms), [5000 - RULES.lagMs, 5000, 5000]);
 });
 
 // ---- a tempo
@@ -304,7 +304,7 @@ test('si gioca solo da 3 in su e nessun argomento è doppio', () => {
   g.join('a', 'A', 0, true);
   g.join('b', 'B', 0);
   assert.equal(g.start(), false);
-  const all = [...TOPICS, ...TOPICS_18];
+  const all = [...TOPICS, ...TOPICS_18, ...GAPS, ...GAPS_18];
   assert.equal(new Set(all).size, all.length);
   assert.ok(TOPICS.length >= 300 && TOPICS_18.length >= 300);
   assert.deepEqual(all.filter((t) => t.length > 58), []);
@@ -329,4 +329,99 @@ test('chi crea la stanza sceglie il tempo per scrivere', () => {
   const back = new Game({ code: '1', topics: TOPICS, state: { ...old, phase: 'vote' } });
   assert.equal(back.s.writeMs, RULES.writeMs);
   assert.equal(back.s.phase, 'deal');
+});
+
+// ---- round speciali
+
+const special = (type, n, hands, rules) => { const g = setup(n, hands, rules); g.s.next = type; return g; };
+
+test('un round speciale ogni 3, tutti e tre i tipi prima di ripetersi', () => {
+  const g = setup(3);
+  const seen = [];
+  let t = 0;
+  for (let round = 1; round <= 18; round++) {
+    const announced = g.view('p1', t).next;
+    t = toVote(g, [null, null, null], t) + 1;
+    assert.equal(g.s.special, announced); // annunciato nel turno prima
+    assert.equal(!!g.s.special, round % 3 === 0);
+    if (g.s.special) seen.push(g.s.special);
+    if (g.s.special === 'complete') assert.ok(GAPS.includes(g.s.topic));
+    else assert.ok(TOPICS.includes(g.s.topic));
+  }
+  assert.deepEqual([...seen.slice(0, 3)].sort(), [...SPECIALS].sort());
+  assert.deepEqual([...seen.slice(3, 6)].sort(), [...SPECIALS].sort());
+  assert.ok(seen.every((x, i) => x !== seen[i - 1]));
+});
+
+test('vale doppio: metà tempo in più, due risposte, due carte scartate', () => {
+  const g = special('double', 3, null, { writeMs: 20_000 });
+  let t = toWrite(g, 0);
+  assert.equal(g.view('p1', t).left, 30_000);
+  assert.ok(g.word('p1', 'ape', t + 100));
+  assert.equal(g.word('p1', 'aereo', t + 200), false); // la A è già usata
+  assert.ok(g.word('p1', 'bue', t + 25_000));
+  assert.equal(g.word('p1', 'cane', t + 25_100), false); // al massimo due
+  g.word('p2', 'dado', t + 300);
+  t += 30_000 + RULES.graceMs;
+  alive(g, t);
+  g.tick(t);
+  assert.equal(g.s.phase, 'vote');
+  assert.equal(g.vote('p1', idOf(g, 'bue'), true), false);
+  voteAll(g, 'p1', 'dado');
+  voteAll(g, 'p2', 'ape', 'bue');
+  voteAll(g, 'p3', 'ape', 'bue');
+  settle(g, t + 1);
+  assert.deepEqual(hands(g), [3, 5, 5]);
+  assert.deepEqual(g.player('p1').cards, ['C', 'D', 'E']);
+});
+
+test('vale doppio: con una carta sola si dà una risposta, e da 15 secondi si passa a 23', () => {
+  const g = special('double', 3, [['A'], ['B', 'C'], ['D', 'E']], { writeMs: 15_000 });
+  const t = toWrite(g, 0);
+  assert.equal(g.s.turnMs, 23_000);
+  assert.deepEqual(['p1', 'p2'].map((p) => g.view(p, t).me.limit), [1, 2]);
+});
+
+test('vale doppio a tempo: il turno si chiude con il doppio dei posti', () => {
+  const g = special('double', 5, null, { mode: 'race', wanted: 2 });
+  const t = toWrite(g, 0);
+  [['p1', 'ape'], ['p1', 'bue'], ['p2', 'cane']].forEach(([p, w], i) => g.word(p, w, t + i));
+  g.tick(t + 2000);
+  assert.equal(g.s.phase, 'write');
+  g.word('p3', 'dado', t + 3000);
+  g.tick(t + 3000 + RULES.settleMs);
+  assert.deepEqual(hands(g), [3, 4, 4, 5, 5]);
+});
+
+test('swap: solo chi passa cambia una carta, una volta, con una delle tre offerte', () => {
+  const g = special('swap', 3);
+  const t = toVote(g, ['ape', 'bue', null]);
+  voteAll(g, 'p1');
+  voteAll(g, 'p2', 'ape');
+  voteAll(g, 'p3', 'ape');
+  settle(g, t + 1);
+  const { offer } = g.view('p1', t).me;
+  assert.equal(new Set(offer).size, 3);
+  assert.ok(offer.every((l) => !'ABCDE'.includes(l)));
+  assert.equal(g.view('p2', t).me.offer, null);
+  assert.equal(g.swap('p2', 'B', offer[0]), false);
+  assert.equal(g.swap('p1', 'A', offer[0]), false); // già scartata
+  assert.ok(g.swap('p1', 'E', offer[1]));
+  assert.deepEqual(g.player('p1').cards, ['B', 'C', 'D', offer[1]].sort());
+  assert.equal(g.swap('p1', 'B', offer[0]), false);
+});
+
+test('swap a tempo: se la risposta viene annullata, salta anche lo scambio', () => {
+  const g = special('swap', 5, null, { mode: 'race', wanted: 2 });
+  const t = rush(g, ['ape', 'bue', 'cane', 'dado', 'edera']);
+  g.tick(t);
+  g.swap('p1', 'E', g.player('p1').offer[0]);
+  g.swap('p2', 'E', g.player('p2').offer[0]);
+  const kept = [...g.player('p2').cards];
+  g.contest('p5', 'r0');
+  ['p2', 'p3', 'p4'].forEach((p) => g.vote(p, 'r0', false));
+  settle(g, t + 1);
+  assert.deepEqual(g.player('p1').cards, ['A', 'B', 'C', 'D', 'E']);
+  assert.deepEqual(g.player('p2').cards, kept);
+  assert.equal(g.player('p3').offer.length, 3); // è passata la terza
 });
