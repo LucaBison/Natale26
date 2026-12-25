@@ -133,7 +133,7 @@ h1 {
 .label { font-weight: 700; }
 #places-field { display: grid; gap: .6rem; }
 #create-fields .tabs { margin-bottom: 0; }
-#style-note { line-height: 1.35; }
+#style-note, #often-note { line-height: 1.35; }
 .home-rules h3 { margin: 1.5rem 0 .35rem; }
 .home-rules p + p { margin-top: .6rem; }
 .tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #fff; border-radius: .4rem; overflow: hidden; margin-bottom: .5rem; }

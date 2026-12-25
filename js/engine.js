@@ -11,7 +11,8 @@ export const RULES = {
   maxPlaces: 6,
   settleMs: 800, // attesa dopo l'ultimo voto o l'ultimo posto, per i tocchi sbagliati e la rete
   lagMs: 1_500, // ritardo di rete massimo che si riconosce a chi risponde
-  specialEvery: 3, // ogni quanti turni arriva un round speciale
+  specialEvery: 3, // ogni quanti turni arriva un round speciale, se chi crea la stanza non cambia
+  maxEvery: 10,
   doubleTime: 1.5, // «Vale doppio!»: quanto tempo in più
   offers: 3, // «Swap!»: lettere fra cui scegliere
   contestMin: 2, // «non vale» che servono almeno per annullare, oltre alla maggioranza
@@ -197,13 +198,14 @@ const fresh = () => ({
 const decks = () => ({ bag: [], deck: [], gapDeck: [], teleDeck: [] });
 
 export class Game {
-  constructor({ code, topics, gaps = [], tele = [], writeMs = RULES.writeMs, mode = 'chill', wanted = RULES.places, adult = false, stakes = false, idea = () => '', rng = Math.random, state = null }) {
+  constructor({ code, topics, gaps = [], tele = [], writeMs = RULES.writeMs, mode = 'chill', wanted = RULES.places, adult = false, stakes = false, every = RULES.specialEvery, idea = () => '', rng = Math.random, state = null }) {
     this.rng = rng;
     Object.assign(this, { topics, gaps, tele, idea });
     this.s = state ?? {
-      code, writeMs, turnMs: writeMs, mode, wanted, adult, stakes, phase: 'lobby', round: 0,
+      code, writeMs, turnMs: writeMs, mode, wanted, adult, stakes, every, phase: 'lobby', round: 0,
       players: [], seat: 0, total: 0, version: VERSION, pot: 0, bank: 0, ante: 0, ideas: [], ...fresh(), ...decks(),
     };
+    this.s.every ??= RULES.specialEvery; // stanze salvate prima che si potesse scegliere
     if (this.s.version !== VERSION) { // stanza salvata da una versione precedente del gioco
       const { phase, players, writeMs: ms = RULES.writeMs, mode: m = 'chill', wanted: w = RULES.places, adult: a = false, stakes: k = false, pot = 0 } = this.s;
       Object.assign(this.s, fresh(), decks(), {
@@ -267,7 +269,7 @@ export class Game {
     this.s.players = this.on;
     const even = dealEven(this.s.players.length, this.rng);
     this.s.players.forEach((p, i) => Object.assign(p, blank(), { cards: even.hands[i] }));
-    Object.assign(this.s, fresh(), { phase: 'deal', round: 0, total: even.total, pot: 0, bank: 0, ante: this.#ante(), ideas: [] });
+    Object.assign(this.s, fresh(), { phase: 'deal', round: 0, next: this.#upcoming(1), total: even.total, pot: 0, bank: 0, ante: this.#ante(), ideas: [] });
     if (this.s.stakes) for (const p of this.s.players) this.#payIn(p);
     return (this.dirty = true);
   }
@@ -569,7 +571,7 @@ export class Game {
     Object.assign(this.s, fresh(), {
       round, bank: pot, base: pot,
       special: next,
-      next: (round + 1) % RULES.specialEvery === 0 ? this.#drawSpecial() : '',
+      next: this.#upcoming(round + 1),
       topic: next === 'complete' ? this.#drawFrom('gapDeck', this.gaps)
         : next === 'telepathy' ? this.#drawFrom('teleDeck', this.tele)
         : this.#drawFrom('deck', this.topics),
@@ -590,6 +592,9 @@ export class Game {
     if (!this.s[name].length) this.s[name] = shuffle(list.keys(), this.rng);
     return list[this.s[name].pop()];
   }
+
+  /** Il round speciale del turno `round`, se gli tocca. Con 0 non ce ne sono, con 1 lo sono tutti. */
+  #upcoming(round) { return this.s.every && round % this.s.every === 0 ? this.#drawSpecial() : ''; }
 
   /** Escono tutti prima di ripetersi, e mai due volte di fila lo stesso. */
   #drawSpecial() {
@@ -725,7 +730,7 @@ export class Game {
       stakes: s.stakes, pot: s.pot, ante: s.phase === 'lobby' ? this.#ante() : s.ante,
       prices: s.stakes && { renew: this.price('renew'), aid: this.price('aid') },
       longer: s.phase === 'write' ? s.players.filter((p) => p.bonus && !this.#answered(p) && p.id !== id).map((p) => p.name) : [],
-      mode: s.mode, adult: s.adult, wanted: s.wanted, places: s.places,
+      every: s.every, mode: s.mode, adult: s.adult, wanted: s.wanted, places: s.places,
       free: Math.max(0, s.places - this.#answers().length),
       contest: s.contest && { by: name(s.contest.by), author: name(this.#ballot()[0].by), opened: s.contest.by === id },
       players: s.players.map((p) => ({

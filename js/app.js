@@ -117,6 +117,7 @@ const FAIL = {
   code: 'Il codice della stanza ha quattro cifre.',
   time: `Scegli un tempo da ${RULES.minWrite} a ${RULES.maxWrite} secondi.`,
   places: `Scegli quante risposte passano, da 1 a ${RULES.maxPlaces}.`,
+  often: `Scegli ogni quanti turni arriva un round speciale, da 0 a ${RULES.maxEvery}.`,
   closed: 'Chi ha creato la stanza l’ha chiusa.',
   version: 'Il gioco è stato aggiornato. Ricaricate la pagina su tutti i telefoni e create una stanza nuova.',
   network: 'Non riesco a collegarmi alla stanza. Controlla la connessione e riprova.',
@@ -228,19 +229,29 @@ $('enter').addEventListener('submit', (e) => {
     if (!writeMs) { fail('time'); $('time').focus(); return; }
     const wanted = Number($('places').value);
     if (judge() === 'race' && !(Number.isInteger(wanted) && wanted >= 1 && wanted <= RULES.maxPlaces)) { fail('places'); $('places').focus(); return; }
+    const every = Number($('often').value);
+    if ($('often').value === '' || !(Number.isInteger(every) && every >= 0 && every <= RULES.maxEvery)) { fail('often'); $('often').focus(); return; }
     setHash('');
     busy(true, $('go'), 'Apro la stanza…');
-    host(name, { rules: { writeMs, mode: judge(), stakes: style() === 'stakes', wanted, adult: $('topics-18').checked } });
+    host(name, { rules: { writeMs, mode: judge(), stakes: style() === 'stakes', wanted, every, adult: $('topics-18').checked } });
   }
 });
 for (const b of document.querySelectorAll('[data-step-by]')) {
   b.addEventListener('click', () => {
     const field = $(b.dataset.for);
-    const next = (Number(field.value) || Number(field.defaultValue)) + Number(b.dataset.stepBy);
+    const next = Number(field.value === '' ? field.defaultValue : field.value) + Number(b.dataset.stepBy);
     $('home-error').hidden = true;
     field.value = Math.min(field.max, Math.max(field.min, next));
+    field.dispatchEvent(new Event('input'));
   });
 }
+const often = (n) => (n === 0 ? 'Nessun round speciale.' : n === 1 ? 'Ogni turno è un round speciale.' : `Un round speciale ogni ${n} turni.`);
+function setOften() {
+  const { value, max } = $('often');
+  $('often-note').textContent = value === '' || !Number.isInteger(+value) || +value < 0 || +value > +max ? '' : often(+value);
+}
+$('often').addEventListener('input', setOften);
+setOften();
 $('resume').addEventListener('click', () => {
   const saved = savedRoom();
   if (!saved) return home();
@@ -309,6 +320,7 @@ function lobby(fresh) {
   $('lobby-time').textContent = view.mode === 'race'
     ? `Modalità a tempo${bets}: ${places === 1 ? 'passa solo la prima risposta' : `passano le prime ${places} risposte`}, ${time}.`
     : `Modalità chill${bets}: ${time}, poi si vota.`;
+  $('lobby-time').textContent += ` ${often(view.every ?? RULES.specialEvery)}`;
   if (view.adult) $('lobby-time').textContent += ' Argomenti 18+, solo per adulti.';
   $('lobby-players').replaceChildren(
     ...players.map((p) => h('li', { textContent: p.name + (view.stakes ? ` ${euro(p.id === me.id ? chosen ?? p.entry : p.entry)}` : ''), className: p.id === me.id ? 'me' : '' })),

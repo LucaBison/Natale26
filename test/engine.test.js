@@ -785,3 +785,23 @@ test('con il jolly vale qualsiasi parola, anche al contrario e senza la lettera'
     assert.ok(c.ok && c.letter === 'F', w);
   }
 });
+
+test('la frequenza dei round speciali si sceglie: mai, sempre o ogni N turni', () => {
+  for (const every of [0, 1, 2, 5]) {
+    const g = setup(3, null, { every });
+    let t = 0;
+    for (let round = 1; round <= 10; round++) {
+      const announced = g.view('p1', t).next;
+      t = toVote(g, [null, null, null], t) + 1;
+      assert.equal(g.s.special, announced);
+      assert.equal(!!g.s.special, every > 0 && round % every === 0, `ogni ${every}, turno ${round}`);
+    }
+  }
+});
+
+test('una stanza salvata prima di questa scelta resta a uno ogni 3', () => {
+  const g = setup(3);
+  const old = structuredClone(g.s);
+  delete old.every;
+  assert.equal(new Game({ topics: TOPICS, state: old }).s.every, 3);
+});

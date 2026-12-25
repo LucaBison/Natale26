@@ -39,7 +39,7 @@ Chi crea la stanza sceglie la modalità, il tempo per rispondere (dieci secondi,
 
 ### Round speciali
 
-Ne arriva uno ogni tre turni, annunciato nel turno prima. Escono tutti i tipi prima di ripetersi.
+Ne arriva uno ogni tre turni, annunciato nel turno prima. Chi crea la stanza può cambiare la frequenza: da 0 (nessuno) a 1 (tutti i turni), fino a uno ogni 10. Escono tutti i tipi prima di ripetersi.
 
 - **Vale doppio!** Il tempo cresce della metà e ognuno può dare due risposte, con due lettere diverse. Raddoppiano anche i posti, quindi si possono scartare due carte.
 - **Swap!** Chi passa può cambiare una delle carte che gli restano con una di tre lettere nuove.
