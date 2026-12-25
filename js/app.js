@@ -373,9 +373,9 @@ function wagers(over, closing, ready) {
 $('renew').addEventListener('click', () => session.act('buy', 'renew'));
 
 const AID = {
-  idea: ['Idea', 'Un’idea per rispondere'],
+  idea: ['Idea', 'Un indizio su una possibile risposta'],
   time: ['Tempo', 'Metà tempo in più'],
-  jolly: ['Jolly', 'Va bene qualsiasi lettera'],
+  jolly: ['Jolly', 'Puoi scrivere qualsiasi parola'],
 };
 /** Gli aiuti sotto il campo. Il tocco non deve togliere il fuoco al campo, o la tastiera si chiude. */
 function aids() {
@@ -386,15 +386,11 @@ function aids() {
   $('aids').replaceChildren(...Object.entries(AID).map(([id, [name, label]]) => {
     const got = me.aids[id];
     const off = special === 'telepathy' && id !== 'time';
-    const b = h('button', { type: 'button', textContent: got ? (id === 'idea' ? 'Scrivila' : 'Attivo') : `${name} ${euro(prices.aid)}` });
-    b.disabled = phase !== 'write' || off || timeUp === view.round || (got ? id !== 'idea' : prices.aid > spare);
+    const b = h('button', { type: 'button', textContent: got ? 'Attivo' : `${name} ${euro(prices.aid)}` });
+    b.disabled = phase !== 'write' || off || timeUp === view.round || got || prices.aid > spare;
     b.setAttribute('aria-label', got ? `${name}: ${b.textContent}` : `${label}, costa ${euro(prices.aid)}`);
     b.addEventListener('pointerdown', (e) => e.preventDefault());
-    b.addEventListener('click', () => {
-      if (!got) return session.act('buy', id);
-      $('word').value = me.aids.idea;
-      typing();
-    });
+    b.addEventListener('click', () => session.act('buy', id));
     return b;
   }));
 }
@@ -831,14 +827,15 @@ function typing() {
   $('hint').textContent = c.why === 'letter' && view.rule === 'end' ? `Finisce con ${c.letters.join('')}: serve ${mine} tra le ultime due.`
     : c.why === 'letter' ? (me.cards.includes(c.letter) ? `La ${c.letter} l’hai già usata.` : `Non hai la ${c.letter}.`) + ` Inizia con ${mine}.`
     : c.why === 'empty' && me.refused ? `«${me.refused.word}» c’è già. Cambia risposta.`
-    : c.why === 'empty' && me.aids.idea ? `Idea: ${me.aids.idea}`
-    : c.why === 'empty' && me.aids.jolly ? 'Jolly: va bene qualsiasi lettera.'
+    : c.why === 'empty' && me.aids.idea ? `Indizio: ${me.aids.idea}`
+    : c.why === 'empty' && me.aids.jolly ? 'Jolly: scrivi la parola che vuoi.'
     : c.why === 'empty' && first ? `Inviata «${first.text}» in ${secs(first)}. Puoi darne un’altra.`
     : c.why === 'empty' ? ({
       complete: 'Riempi il buco con una delle tue lettere.',
       reverse: 'Una tua lettera deve essere tra le ultime due.',
       telepathy: 'Ogni parola va bene: pensa agli altri.',
     }[special] ?? 'Inizia con una delle tue lettere.')
+    : c.jolly ? `Vale con il jolly: giochi la ${c.letter}.`
     : style === 'race' && special !== 'telepathy' ? freePlaces() : '';
 }
 

@@ -34,7 +34,7 @@ Chi crea la stanza sceglie la modalità, il tempo per rispondere (dieci secondi,
 - Prima di ogni turno si può puntare su sé stessi. Chi passa prende dal palio quanto ha puntato, chi non passa lascia la puntata nel palio. Se il palio non basta, chi passa se lo divide in proporzione.
 - Chi finisce le carte vince tutto il palio. Se finiscono in più persone, se lo dividono.
 - Tra un turno e l'altro si possono cambiare tutte le lettere, per il 5% del palio.
-- Mentre si scrive si possono comprare tre aiuti, uno per tipo a turno, ognuno per il 15% del palio: **Idea** suggerisce una risposta, **Tempo** allunga il turno della metà solo per chi lo compra, **Jolly** fa valere qualsiasi lettera e gioca la carta più difficile.
+- Mentre si scrive si possono comprare tre aiuti, uno per tipo a turno, ognuno per il 15% del palio: **Idea** mostra solo l'inizio delle parole di una possibile risposta, **Tempo** allunga il turno della metà solo per chi lo compra, **Jolly** permette di scrivere qualsiasi parola, anche senza avere la lettera, e gioca la carta più difficile.
 - Quello che si paga va nel palio. Una contestazione riuscita rifà i conti del turno e rimborsa le lettere cambiate nel frattempo.
 
 ### Round speciali

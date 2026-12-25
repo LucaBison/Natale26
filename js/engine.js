@@ -95,6 +95,19 @@ export function checkPlay(text, cards, rule, jolly = false) {
   return free.ok ? { ...free, letter, jolly: true } : free;
 }
 
+/** L'indizio di «Idea»: solo l'inizio di ogni parola, il resto sono puntini. Al contrario si vede anche la fine. */
+export function mask(text, rule = 'start') {
+  const words = clean(text, RULES.maxWord).split(' ');
+  return words.map((w, i) => {
+    const letters = [...w];
+    const spots = letters.flatMap((c, k) => (/\p{L}|\d/u.test(c) ? [k] : []));
+    if (spots.length < 4) return w;
+    const shown = new Set(rule === 'end' && i === words.length - 1
+      ? [spots[0], ...spots.slice(-2)] : spots.slice(0, Math.ceil(spots.length * .35)));
+    return letters.map((c, k) => (spots.includes(k) && !shown.has(k) ? '•' : c)).join('');
+  }).join(' ');
+}
+
 /** `cards` senza `letters`, una copia alla volta: con i regali si possono avere doppioni. */
 export function minus(cards, letters) {
   const out = [...cards];
@@ -311,7 +324,7 @@ export class Game {
         const text = this.idea(this.s.topic, hand, this.rule, [...this.s.ideas, ...this.#answers().map((a) => a.text)], this.rng);
         if (!text) return false;
         this.s.ideas.push(text);
-        p.aids.idea = text;
+        p.aids.idea = mask(text, this.rule); // la risposta intera non esce da questo telefono
       } else p.aids[what] = true;
       if (what === 'time') p.bonus = Math.ceil((this.s.turnMs * STAKES.time) / 1000) * 1000;
       p.had -= cost;

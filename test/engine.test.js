@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, RULES, SPECIALS, STAKES, checkPlay, checkWord, deal, dealEven, placesFor, points, writeTime } from '../js/engine.js';
+import { Game, RULES, SPECIALS, STAKES, checkPlay, checkWord, deal, dealEven, mask, placesFor, points, writeTime } from '../js/engine.js';
 import { IDEAS, idea } from '../js/ideas.js';
 import { GAPS, GAPS_18, TELE, TELE_18, TOPICS, TOPICS_18 } from '../js/topics.js';
 
@@ -702,6 +702,8 @@ test('gli aiuti si comprano mentre si scrive, uno per tipo', () => {
   assert.ok(g.buy('p1', 'idea', t + 10));
   assert.equal(g.buy('p1', 'idea', t + 20), false);
   assert.ok(checkWord(g.player('p1').aids.idea, ['A', 'B', 'C', 'D', 'E']).ok);
+  assert.ok(g.view('p1', t).me.aids.idea.includes('•'));
+  assert.ok(!JSON.stringify(g.view('p1', t)).includes(g.s.ideas[0])); // mai la risposta intera
   assert.ok(g.buy('p2', 'time', t + 30));
   assert.equal(g.view('p2', t).left, RULES.writeMs * 1.5);
   assert.equal(g.view('p1', t).left, RULES.writeMs);
@@ -766,4 +768,20 @@ test('le idee iniziano con la loro lettera, senza doppioni', () => {
   assert.equal(new Set(all).size, all.length);
   for (const l of 'ABCDEFGILMNOPQRSTUVZ') assert.ok(idea(TOPICS[0], [l], 'start').startsWith(l), l);
   assert.ok(STAKES.entry >= STAKES.minEntry);
+});
+
+test('l’indizio mostra solo l’inizio delle parole, mai la risposta intera', () => {
+  assert.equal(mask('Peperoni a colazione'), 'Pep••••• a cola•••••');
+  assert.equal(mask('Peperoni a colazione', 'end'), 'Pep••••• a c••••••ne');
+  for (const x of Object.values(IDEAS).flat()) for (const rule of ['start', 'end']) {
+    const m = mask(x, rule);
+    assert.ok(m.includes('•') && m.length === x.length && m[0] === x[0], `${x} -> ${m}`);
+  }
+});
+
+test('con il jolly vale qualsiasi parola, anche al contrario e senza la lettera', () => {
+  for (const rule of ['start', 'end']) for (const w of ['zebra', 'hotel', 'quadro', 'un gatto blu']) {
+    const c = checkPlay(w, ['F'], rule, true);
+    assert.ok(c.ok && c.letter === 'F', w);
+  }
 });
