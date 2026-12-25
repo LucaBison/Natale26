@@ -835,3 +835,31 @@ test('una stanza salvata prima delle vibe continua a funzionare', () => {
   toWrite(again, 0);
   assert.ok(VIBES.includes(again.s.vibe));
 });
+
+test('la risposta inviata si può cambiare finché c’è tempo, e conta il tempo nuovo', () => {
+  const g = setup(3);
+  const t = toWrite(g, 0);
+  assert.ok(g.word('p1', 'ape', t + 1000, 1000, 0));
+  assert.ok(g.word('p2', 'bue', t + 1500, 1500, 0));
+  assert.equal(g.word('p1', 'ape', t + 2000, 2000, 0), false); // uguale: resta il tempo di prima
+  assert.equal(g.player('p1').answers[0].ms, 1000);
+  assert.ok(g.word('p1', 'cane', t + 3000, 3000, 0));
+  assert.deepEqual(g.player('p1').answers.map((a) => [a.text, a.letter, a.ms]), [['cane', 'C', 3000]]);
+  assert.equal(g.word('p1', 'bue', t + 4000, 4000, 0), false); // l'ha già scritta un altro
+  assert.equal(g.player('p1').refused.word, 'bue');
+  assert.equal(g.player('p1').answers[0].text, 'cane'); // resta quella di prima
+  assert.ok(g.word('p3', 'ape', t + 5000, 5000, 0)); // quella lasciata libera si può riusare
+  const late = t + RULES.writeMs + RULES.graceMs + 1;
+  assert.equal(g.word('p1', 'dado', late, 9000, 0), false);
+});
+
+test('nel doppio si cambia una risposta senza toccare l’altra', () => {
+  const g = special('double', 3);
+  const t = toWrite(g, 0);
+  g.word('p1', 'ape', t + 100, 100, 0);
+  g.word('p1', 'bue', t + 200, 200, 1);
+  assert.equal(g.word('p1', 'cane', t + 250, 250, 2), false); // non se ne aggiunge una terza
+  assert.equal(g.word('p1', 'asino', t + 300, 300, 1), false); // la A è già nell'altra
+  assert.ok(g.word('p1', 'cane', t + 400, 400, 1));
+  assert.deepEqual(g.player('p1').answers.map((a) => a.text), ['ape', 'cane']);
+});

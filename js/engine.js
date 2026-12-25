@@ -189,7 +189,7 @@ export const MODES = ['chill', 'race'];
 export const SPECIALS = ['double', 'swap', 'complete', 'gift', 'telepathy', 'allin', 'reverse', 'guess'];
 
 /** Cambia quando stanze salvate o pagine vecchie non sono più compatibili con le regole nuove. */
-export const VERSION = 12;
+export const VERSION = 13;
 
 const fresh = () => ({
   topic: '', vibe: '', deadline: 0, entries: [], votes: {}, guesses: {}, contest: null, places: 0, from: 0, closeAt: 0, base: 0,
@@ -391,21 +391,25 @@ export class Game {
 
   /**
    * `ms` è il tempo misurato sul telefono di chi risponde, da quando ha visto l'argomento:
-   * così una rete lenta non fa perdere il posto.
+   * così una rete lenta non fa perdere il posto. `at` è il posto della risposta fra le mie: se lì
+   * ce n'è già una la sostituisce, e conta il tempo nuovo.
    */
-  word(id, text, now, ms = NaN) {
+  word(id, text, now, ms = NaN, at = NaN) {
     const p = this.player(id);
-    if (!p || this.s.phase !== 'write' || this.#answered(p) || now > this.s.deadline + p.bonus + RULES.graceMs) return false;
-    const c = checkPlay(text, minus(p.cards, p.answers.map((a) => a.letter)), this.rule, p.aids.jolly);
-    if (!c.ok) return false;
-    const before = this.#answers();
+    if (!p || this.s.phase !== 'write') return false;
+    const old = p.answers[at];
+    if (!old && this.#answered(p)) return false;
+    if (now > this.s.deadline + (this.#answered(p) ? 0 : p.bonus) + RULES.graceMs) return false;
+    const c = checkPlay(text, minus(p.cards, p.answers.filter((a) => a !== old).map((a) => a.letter)), this.rule, p.aids.jolly);
+    if (!c.ok || old?.text === c.word) return false;
+    const before = this.#answers().filter((a) => a !== old);
     if (this.s.special !== 'telepathy' && before.some((a) => same(a.text, c.word))) {
       p.refused = { word: c.word, n: (p.refused?.n ?? 0) + 1 };
       return !(this.dirty = true);
     }
     const arrived = now - this.s.from;
     const took = Math.max(0, arrived - RULES.lagMs, Math.min(arrived, Number.isFinite(ms) ? ms : arrived));
-    p.answers.push({ text: c.word, letter: c.letter, jolly: !!c.jolly, ms: Math.min(took, this.s.turnMs + p.bonus), nth: before.length });
+    p.answers[old ? at : p.answers.length] = { text: c.word, letter: c.letter, jolly: !!c.jolly, ms: Math.min(took, this.s.turnMs + p.bonus), nth: before.length };
     // A tempo si chiude ai primi posti; per la telepatia invece bisogna aspettare tutti.
     if (this.s.mode === 'race' && this.s.special !== 'telepathy' && before.length + 1 >= this.s.places) {
       this.s.closeAt ||= now + RULES.settleMs;
@@ -728,7 +732,7 @@ export class Game {
       writeMs: s.writeMs, turnMs: s.turnMs, special: s.special, next: s.next, rule: this.rule,
       topic: ['deal', 'count', 'lobby'].includes(s.phase) ? '' : s.topic,
       vibe: ['deal', 'count', 'lobby'].includes(s.phase) ? '' : s.vibe,
-      left: Math.max(0, s.deadline + (me?.bonus ?? 0) - now),
+      left: Math.max(0, s.deadline + (me && !this.#answered(me) ? me.bonus : 0) - now),
       stakes: s.stakes, pot: s.pot, ante: s.phase === 'lobby' ? this.#ante() : s.ante,
       prices: s.stakes && { renew: this.price('renew'), aid: this.price('aid') },
       longer: s.phase === 'write' ? s.players.filter((p) => p.bonus && !this.#answered(p) && p.id !== id).map((p) => p.name) : [],

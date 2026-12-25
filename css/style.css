@@ -293,8 +293,8 @@ h1 {
   caret-color: var(--legno);
 }
 #word:focus { outline: none; border-color: var(--legno); }
-#send { width: auto; }
-.play:not([data-step='write']) #send { visibility: hidden; }
+#send { width: auto; min-width: 6.75rem; }
+.play:not([data-step='write']):not([data-edit]) #send { visibility: hidden; }
 .play[data-step='wait'] #word, .play[data-step='count'] #word { color: transparent; caret-color: transparent; border-color: rgb(255 255 255 / .35); }
 .hint { min-height: 1.45em; font-weight: 600; }
 .play .hand { width: 100%; }

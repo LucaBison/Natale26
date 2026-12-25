@@ -173,7 +173,7 @@ export class HostSession extends Session {
 
   play(id, m, now) {
     if (m?.t === 'ready') this.game.ready(id);
-    else if (m?.t === 'word') this.game.word(id, m.v?.text ?? m.v, now, m.v?.ms);
+    else if (m?.t === 'word') this.game.word(id, m.v?.text ?? m.v, now, m.v?.ms, m.v?.at);
     else if (m?.t === 'contest') this.game.contest(id, m.v);
     else if (m?.t === 'swap') this.game.swap(id, m.v?.out, m.v?.into);
     else if (m?.t === 'gift') this.game.gift(id, m.v?.card, m.v?.to);

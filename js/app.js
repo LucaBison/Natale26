@@ -18,6 +18,8 @@ let hunches = {}; // risposta -> chi penso l'abbia scritta
 let refusals = 0;
 let chosen = null; // puntata o quota appena scelta, finché chi ospita non risponde
 let timeUp = -1; // turno in cui il tempo è scaduto
+let editing = false; // sto cambiando una risposta già inviata
+let denied = ''; // l'ultima modifica rifiutata, perché l'ha già scritta un altro
 let picks = {}; // risposta -> sì o no
 let topicAt = 0; // quando ho visto l'argomento
 let confirmedAt = 0;
@@ -93,6 +95,18 @@ const vv = window.visualViewport;
 function fit() {
   document.documentElement.style.setProperty('--vh', `${vv.height}px`);
   document.documentElement.style.setProperty('--top', `${vv.offsetTop}px`);
+  keepKeys();
+}
+
+// Mentre si gioca la tastiera resta aperta. Una pagina non può impedire di chiuderla, ma può riaprirla subito.
+let low = Infinity; // l'altezza con la tastiera aperta
+let wide = 0;
+const playing = () => !$('play').hidden && !document.hidden && ['count', 'write'].includes(view?.phase) && timeUp !== view.round;
+const openKeys = () => { if (playing()) $('word').focus({ preventScroll: true }); };
+function keepKeys() {
+  if (!playing() || vv.width !== wide) { low = vv.height; wide = vv.width; return; }
+  if (vv.height > low + 100) { openKeys(); setTimeout(openKeys, 300); }
+  low = Math.min(low, vv.height);
 }
 if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
 addEventListener('resize', () => sizeTopic());
@@ -293,7 +307,7 @@ function render(v, back = false) {
   if (back) {
     if (chosen != null && !fresh) session.act(['lobby', 'end'].includes(v.phase) ? 'enter' : 'stake', chosen);
     if (tapped === v.round && !v.me.ready) session.act('ready');
-    if (v.phase === 'write' && !fresh) for (const a of outbox) if (!v.me.answers.some((x) => x.text === a.text)) session.act('word', a);
+    if (v.phase === 'write' && !fresh) for (const a of outbox) if (v.me.answers[a.at]?.text !== a.text) session.act('word', a);
     if (v.phase === 'guess' && !fresh) for (const [id, who] of Object.entries(hunches)) session.act('guess', { id, who });
     if (v.phase === 'vote' && !fresh) for (const [id, yes] of Object.entries(picks)) session.act('vote', { id, yes });
   }
@@ -395,7 +409,7 @@ const AID = {
   time: ['Tempo', 'Metà tempo in più'],
   jolly: ['Jolly', 'Puoi scrivere qualsiasi parola'],
 };
-/** Gli aiuti sotto il campo. Il tocco non deve togliere il fuoco al campo, o la tastiera si chiude. */
+/** Gli aiuti sotto il campo. */
 function aids() {
   const { me, stakes, prices, special, phase } = view;
   $('aids').hidden = !stakes;
@@ -407,7 +421,6 @@ function aids() {
     const b = h('button', { type: 'button', textContent: got ? 'Attivo' : `${name} ${euro(prices.aid)}` });
     b.disabled = phase !== 'write' || off || timeUp === view.round || got || prices.aid > spare;
     b.setAttribute('aria-label', got ? `${name}: ${b.textContent}` : `${label}, costa ${euro(prices.aid)}`);
-    b.addEventListener('pointerdown', (e) => e.preventDefault());
     b.addEventListener('click', () => session.act('buy', id));
     return b;
   }));
@@ -723,6 +736,7 @@ function waiting() {
   $('force').hidden = !me.host || !missing.length;
   $('fill').style.transform = '';
   setVibe('vibe', '');
+  delete $('play').dataset.edit;
   aids();
   show('play');
   sizeTopic();
@@ -779,21 +793,26 @@ const SPECIAL = {
 
 /** Le risposte già date, comprese quelle che l'host non ha ancora confermato. */
 function given() {
-  const { answers } = view.me;
-  return [...answers, ...outbox.filter((o) => !answers.some((a) => a.text === o.text))];
+  const all = [...view.me.answers];
+  for (const o of outbox) all[o.at] = o;
+  return all;
 }
 const done = () => given().length >= view.me.limit;
-const spare = () => minus(view.me.cards, given().map((a) => a.letter));
+/** Il posto della risposta che sto scrivendo: la prossima, o l'ultima se le ho già date tutte. */
+const slot = () => (done() ? given().length - 1 : given().length);
+const spare = () => minus(view.me.cards, given().filter((_, i) => i !== slot()).map((a) => a.letter));
 
 function write(fresh) {
   const { phase, topic, me, players, special } = view;
   const label = SPECIAL[special]?.name ?? '';
   const n = me.refused?.n ?? 0;
-  if (fresh) outbox = [];
+  if (fresh) { outbox = []; editing = false; denied = ''; }
   else if (n > refusals) { // era già stata data: si riprova
     const full = done();
     outbox = outbox.filter((o) => o.text !== me.refused.word);
-    if (full) $('word').value = '';
+    editing = false;
+    if (done()) denied = me.refused.word; // resta quella di prima
+    else if (full) $('word').value = '';
     $('word').focus({ preventScroll: true });
   }
   refusals = n;
@@ -812,41 +831,48 @@ function write(fresh) {
     if (!done()) $('word').focus({ preventScroll: true });
   }
   $('play').dataset.step = phase === 'count' ? 'count' : done() ? 'sent' : 'write';
+  $('send').textContent = done() ? 'Cambia' : 'Invia';
+  if (!editing) delete $('play').dataset.edit;
   setVibe('vibe', phase === 'write' ? view.vibe : '');
   if (phase === 'count') $('topic').textContent = String(Math.max(1, Math.ceil(view.left / 1000)));
   sizeTopic();
   if (phase === 'count') $('hint').textContent = SPECIAL[special]?.short ?? '';
-  else if (done()) {
+  else if (done() && !editing) {
     const all = given();
     $('word').value = all.at(-1).text;
     lift('');
-    const on = players.filter((p) => p.on);
     const what = all.length > 1 ? 'Inviate tutte e due' : `Inviata in ${secs(all[0])}`;
-    $('hint').textContent = `${what}. ${view.mode === 'race' && special !== 'telepathy' ? freePlaces() : view.longer.length ? `${list(view.longer)} ha${view.longer.length > 1 ? 'nno' : ''} comprato tempo.` : `Finito: ${on.filter((p) => p.done).length} su ${on.length}.`}`;
+    $('hint').textContent = denied ? `«${denied}» c’è già. Resta «${all.at(-1).text}».` : `${what}. ${view.mode === 'race' && special !== 'telepathy' ? freePlaces() : view.longer.length ? `${list(view.longer)} ha${view.longer.length > 1 ? 'nno' : ''} comprato tempo.` : timeUp === view.round ? '' : `Puoi ancora cambiar${all.length > 1 ? 'e la seconda' : 'la'}.`}`;
   } else typing();
 }
 
 /** Alza le carte già giocate e quella che si sta per giocare. */
 function lift(letter) {
-  const used = once(given().map((a) => a.letter));
+  const used = once(given().filter((_, i) => !editing || i !== slot()).map((a) => a.letter));
   const typed = once([letter]);
   for (const c of $('play-hand').children) {
     const up = !!c.textContent && (used(c.textContent) || typed(c.textContent));
     c.classList.toggle('up', up);
-    c.classList.toggle('dim', (!!letter || done()) && !up && !c.classList.contains('gone'));
+    c.classList.toggle('dim', (!!letter || (done() && !editing)) && !up && !c.classList.contains('gone'));
   }
 }
 
 function typing() {
-  if (!view || view.phase !== 'write' || done()) return;
+  if (!view || view.phase !== 'write' || (done() && !editing)) return;
   if (timeUp === view.round) { $('hint').textContent = 'Tempo scaduto.'; return; }
   const { me, special, mode: style } = view;
   const c = checkPlay($('word').value, spare(), view.rule, me.aids.jolly);
   const first = given()[0];
+  const sent = editing ? given()[slot()].text : '';
+  const changed = editing && c.ok && c.word !== sent;
+  if (changed) $('play').dataset.edit = '1';
+  else delete $('play').dataset.edit;
   lift(c.why === 'letter' ? '' : c.letter);
   const mine = spare().join(', ').replace(/, ([A-Z])$/, ' o $1');
   $('hint').textContent = c.why === 'letter' && view.rule === 'end' ? `Finisce con ${c.letters.join('')}: serve ${mine} tra le ultime due.`
     : c.why === 'letter' ? (me.cards.includes(c.letter) ? `La ${c.letter} l’hai già usata.` : `Non hai la ${c.letter}.`) + ` Inizia con ${mine}.`
+    : changed ? 'Premi Cambia: conta il tempo nuovo.'
+    : editing ? `Per ora vale «${sent}».`
     : c.why === 'empty' && me.refused ? `«${me.refused.word}» c’è già. Cambia risposta.`
     : c.why === 'empty' && me.aids.idea ? `Indizio: ${me.aids.idea}`
     : c.why === 'empty' && me.aids.jolly ? 'Jolly: scrivi la parola che vuoi.'
@@ -866,22 +892,33 @@ function freePlaces() {
 }
 $('word').addEventListener('input', () => {
   if (view?.phase !== 'write') $('word').value = '';
-  else if (done()) $('word').value = given().at(-1).text;
+  else if (done()) {
+    if (timeUp === view.round) $('word').value = given().at(-1).text;
+    else { editing = true; denied = ''; }
+  }
   typing();
 });
 
 function submit() {
-  if (view?.phase !== 'write' || done() || timeUp === view.round) return;
+  if (view?.phase !== 'write' || (done() && !editing) || timeUp === view.round) return;
   const c = checkPlay($('word').value, spare(), view.rule, view.me.aids.jolly);
   if (!c.ok) return typing();
-  const answer = { text: c.word, letter: c.letter, ms: Math.min(view.turnMs + view.me.bonus, Math.round(performance.now() - topicAt)) };
-  outbox.push(answer);
+  const at = slot();
+  if (editing && c.word === given()[at].text) { editing = false; return write(false); }
+  const answer = { at, text: c.word, letter: c.letter, ms: Math.min(view.turnMs + view.me.bonus, Math.round(performance.now() - topicAt)) };
+  outbox = [...outbox.filter((o) => o.at !== at), answer];
+  editing = false;
   $('word').value = '';
   session.act('word', answer);
   if (view.phase === 'write') write(false);
 }
 $('write').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
-$('send').addEventListener('pointerdown', (e) => e.preventDefault()); // la tastiera resta aperta
+// Toccare altrove non toglie il fuoco al campo, e se lo perde lo riprende: la tastiera resta aperta.
+for (const type of ['pointerdown', 'mousedown']) {
+  $('play').addEventListener(type, (e) => { if (e.target !== $('word')) e.preventDefault(); });
+}
+$('play').addEventListener('click', openKeys);
+$('word').addEventListener('blur', () => setTimeout(openKeys));
 
 // ------------------------------------------------------------------ voto
 
@@ -993,9 +1030,11 @@ function clock() {
     $('fill').style.transform = `scaleY(${Math.min(1, Math.max(0, part))})`;
     $('seconds').textContent = Math.min(total / 1000, +s);
     if (!left && timeUp !== view.round) {
-      if (view.mode !== 'race') submit(); // chi stava ancora scrivendo manda quello che c'è
+      if (view.mode !== 'race' && !done()) submit(); // chi stava ancora scrivendo manda quello che c'è
       timeUp = view.round;
-      if (!done()) typing();
+      editing = false; // una modifica non confermata non conta: resta la risposta inviata
+      if (done()) write(false);
+      else typing();
       aids();
     }
   }
