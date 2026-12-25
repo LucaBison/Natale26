@@ -163,7 +163,7 @@ h1 {
 #lobby-time { margin-top: 1rem; }
 
 /* ---- carte ---- */
-.hand { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; max-width: 26rem; }
+.hand { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: .5rem; max-width: 26rem; }
 .card {
   aspect-ratio: 5 / 7;
   display: grid;
@@ -179,6 +179,8 @@ h1 {
   padding-top: .12em;
   transition: transform .18s ease-out, opacity .18s;
 }
+.many { gap: .3rem; }
+.many .card, .play .many .card { font-size: clamp(1.5rem, 7vw, 3rem); }
 .card.up { transform: translateY(-14%) rotate(-3deg); }
 .card.dim { opacity: .45; }
 .card.new { background: var(--legno); color: var(--inchiostro); animation: back .5s cubic-bezier(.2, 1.3, .5, 1) both; }
@@ -219,10 +221,16 @@ h1 {
 /* ---- round speciali: il giallo del legno della matita ---- */
 #table section.note { background: var(--legno); border-radius: .5rem; padding: 1.1rem 1rem 1rem; margin-block: 1.5rem; color: var(--inchiostro); }
 .note h3 { margin-bottom: .35rem; }
-#swap p { font-weight: 700; margin-top: .75rem; }
-#swap .hand { margin-block: .35rem 0; }
-#swap .card { width: 100%; padding: .12em 0 0; font-size: clamp(1.75rem, 9vw, 3rem); }
-#swap .card[aria-pressed='true'] { background: var(--inchiostro); color: #fff; }
+#choice p { font-weight: 700; margin-top: .75rem; }
+#table #choice .hand { margin-block: .5rem 0; }
+#choice .card { width: 100%; padding: .12em 0 0; font-size: clamp(1.75rem, 9vw, 3rem); }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.chip { min-height: 2.75rem; padding: .45rem .9rem .25rem; background: #fff; border: 2px solid var(--inchiostro); border-radius: .4rem; font-weight: 700; }
+.chip[aria-pressed='true'] { background: var(--inchiostro); color: #fff; }
+#guess-list li { display: block; padding-block: 1rem; }
+.ballot .chip { display: block; width: auto; height: auto; min-height: 2.75rem; padding: .45rem .9rem .25rem; border-width: 2px; }
+.ballot .chip[aria-pressed='true'] { background: var(--inchiostro); }
+#choice .card[aria-pressed='true'] { background: var(--inchiostro); color: #fff; }
 .btn-ink { background: var(--inchiostro); color: #fff; margin-top: 1rem; }
 #special { font-weight: 900; font-size: 1.25rem; line-height: 1.1; color: var(--legno); }
 #special:empty { display: none; }

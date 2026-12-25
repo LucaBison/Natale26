@@ -1,9 +1,9 @@
-import { RULES, checkWord, clean, writeTime } from './engine.js';
+import { RULES, checkWord, clean, minus, writeTime } from './engine.js';
 import { GuestSession, HostSession, forgetRoom, savedRoom } from './net.js';
 import { qrcode } from '../vendor/qrcode.mjs';
 
 const $ = (id) => document.getElementById(id);
-const screens = ['home', 'lobby', 'table', 'play', 'vote'];
+const screens = ['home', 'lobby', 'table', 'play', 'vote', 'guess'];
 
 let session = null;
 let view = null;
@@ -12,7 +12,9 @@ let endsAt = 0;
 let tapped = -1; // turno per cui ho già toccato "Ci sono"
 let outbox = []; // risposte di questo turno, da rimandare se la rete cade in quel momento
 let handKey = '';
-let trade = {}; // scelte in corso nello Swap
+let trade = {}; // scelte in corso: scambio, regalo, scarto
+let tradeKind = '';
+let hunches = {}; // risposta -> chi penso l'abbia scritta
 let refusals = 0;
 let timeUp = -1; // turno in cui il tempo è scaduto
 let picks = {}; // risposta -> sì o no
@@ -42,6 +44,19 @@ function cards(letters, mark = () => '') {
   const out = all.map((l) => h('div', { className: `card ${mark(l)}`, textContent: l }));
   while (out.length < RULES.cards) out.push(h('div', { className: 'card gone', ariaHidden: 'true' }));
   return out;
+}
+
+/** Con regali e pescate si possono avere più di cinque carte: si stringono. */
+function fillHand(el, letters, mark) {
+  el.style.setProperty('--n', Math.max(RULES.cards, letters.length));
+  el.classList.toggle('many', letters.length > RULES.cards);
+  el.replaceChildren(...cards(letters, mark));
+}
+
+/** Dice sì una volta sola per ogni lettera della lista: con i doppioni serve. */
+function once(letters) {
+  const left = [...letters];
+  return (l) => left.includes(l) && !!left.splice(left.indexOf(l), 1);
 }
 
 const remember = {
@@ -230,6 +245,7 @@ function render(v, back = false) {
   if (back) {
     if (tapped === v.round && !v.me.ready) session.act('ready');
     if (v.phase === 'write' && !fresh) for (const a of outbox) if (!v.me.answers.some((x) => x.text === a.text)) session.act('word', a);
+    if (v.phase === 'guess' && !fresh) for (const [id, who] of Object.entries(hunches)) session.act('guess', { id, who });
     if (v.phase === 'vote' && !fresh) for (const [id, yes] of Object.entries(picks)) session.act('vote', { id, yes });
   }
   if (v.phase === 'lobby') lobby(fresh);
@@ -237,6 +253,7 @@ function render(v, back = false) {
     if ((v.me.ready || tapped === v.round) && !lastCall()) waiting(); else table(fresh);
   } else if (v.phase === 'count' || v.phase === 'write') write(fresh);
   else if (v.phase === 'vote') vote(fresh);
+  else if (v.phase === 'guess') guessing(fresh);
   else table(fresh);
   if (!['deal', 'result'].includes(v.phase)) tapped = -1;
 }
@@ -281,17 +298,26 @@ function outrun(e, top) {
 }
 
 function row(e, top) {
-  const race = view.mode === 'race';
-  const rival = outrun(e, top);
+  const { special, phase, mode: style } = view;
+  const race = style === 'race';
+  const tele = special === 'telepathy';
+  const rival = !tele && outrun(e, top);
+  const fate = tele ? (e.win ? 'scarta una carta' : 'tiene le sue carte')
+    : e.bet ? (e.win ? 'rischia e scarta due carte' : `rischiava: riprende la ${e.letter} e pesca una carta`)
+    : `${e.win ? 'scarta' : 'riprende'} la ${e.letter}`;
   const why = e.contested ? (e.valid ? `. Contestata ma valida: ${tally(e)}` : `. Non vale: ${tally(e)}`)
     : rival ? `. Pari voti, ma dopo ${rival.by}`
-    : race && !e.win ? '. Posti finiti' : '';
-  const li = h('li', { className: e.win ? 'win' : e.valid ? 'near' : 'lost' },
+    : e.win && e.hidden ? '. Nessuno ha indovinato: via un’altra carta'
+    : e.win && e.found ? `. ${e.found === 1 ? 'Ha indovinato una persona' : `Hanno indovinato in ${e.found}`}`
+    : race && !tele && !e.win ? '. Posti finiti' : '';
+  const value = tele ? (e.win ? `Come ${list(e.mates)}` : 'Nessun altro') : race ? secs(e) : tally(e);
+  const li = h('li', { className: e.win ? 'win' : e.valid || tele ? 'near' : 'lost' },
     h('span', { className: 'w', textContent: e.text }),
-    h('span', { className: 'v', textContent: race ? secs(e) : tally(e) }),
-    h('span', { className: 'by', textContent: `${e.by} ${e.win ? 'scarta' : 'riprende'} la ${e.letter}${why}` }));
+    h('span', { className: 'v', textContent: value }),
+    h('span', { className: 'by', textContent: `${e.by} ${fate}${why}` }));
+  if (tele) return li;
   if (!race) li.append(h('span', { className: 't', textContent: secs(e) }));
-  else if (view.phase === 'result' && e.win && !e.mine && !e.contested) {
+  else if (phase === 'result' && e.win && !e.mine && !e.contested) {
     const b = h('button', { type: 'button', className: 'contest', textContent: 'Contesta' });
     b.setAttribute('aria-label', `Contesta ${e.text}, di ${e.by}`);
     b.addEventListener('click', () => session.act('contest', e.id));
@@ -313,73 +339,104 @@ async function share(url) {
 }
 $('start').addEventListener('click', () => session.act('start'));
 
-function table(fresh) {
-  const { phase, me, entries, players, topic } = view;
-  const over = phase === 'end';
+/** Titolo e spiegazione di com'è andato il turno per me. */
+function outcome() {
+  const { phase, me, entries, players, special, mode: style } = view;
   const own = entries.filter((e) => e.mine);
   const won = own.filter((e) => e.win);
-  const mine = own.find((e) => !e.win) ?? own[0]; // con due risposte si spiega quella non passata
+  const lost = own.filter((e) => !e.win);
+  const mine = lost[0] ?? own[0]; // con due risposte si spiega quella non passata
   const top = entries.filter((e) => e.win);
-  const rival = mine && outrun(mine, top);
-  const race = view.mode === 'race';
-  $('table').classList.toggle('ended', over);
+  const race = style === 'race';
 
-  if (over) {
+  if (phase === 'end') {
     const winners = players.filter((p) => !p.cards);
     const champion = winners.some((p) => p.id === me.id);
-    $('table-title').textContent = champion && winners.length === 1
-      ? 'Hai vinto!'
-      : winners.length === 1 ? `Vince ${winners[0].name}` : `Vincono ${list(winners.map((p) => p.name))}`;
-    $('table-sub').textContent = champion
-      ? `Carte finite in ${count(view.round, 'turno', 'turni')}.`
-      : `A te ${me.cards.length === 1 ? 'è rimasta 1 carta' : `sono rimaste ${me.cards.length} carte`}.`;
-  } else if (phase === 'deal') {
-    $('table-title').textContent = 'Le tue cinque lettere';
-    $('table-sub').textContent = 'Quando siete tutti pronti esce l’argomento. Rispondi con una parola o una frase breve che inizia con una di queste.';
-  } else if (!mine) {
-    $('table-title').textContent = 'Tieni tutte le carte';
-    $('table-sub').textContent = race && top.length ? `${top.length === 1 ? 'Il posto è finito' : 'I posti sono finiti'} in ${secs(top.at(-1))}.`
+    return [
+      champion && winners.length === 1 ? 'Hai vinto!'
+        : winners.length === 1 ? `Vince ${winners[0].name}` : `Vincono ${list(winners.map((p) => p.name))}`,
+      champion ? `Carte finite in ${count(view.round, 'turno', 'turni')}.`
+        : `A te ${me.cards.length === 1 ? 'è rimasta 1 carta' : `sono rimaste ${me.cards.length} carte`}.`,
+    ];
+  }
+  if (phase === 'deal') {
+    return ['Le tue cinque lettere', 'Quando siete tutti pronti esce l’argomento. Rispondi con una parola o una frase breve che inizia con una di queste.'];
+  }
+
+  const left = !me.cards.length ? 'Se nessuno contesta, hai vinto.'
+    : me.cards.length === 1 ? 'Ti resta una sola carta.' : `Ti restano ${me.cards.length} carte.`;
+  let title;
+  let sub;
+  if (!mine) {
+    title = 'Tieni tutte le carte';
+    sub = race && special !== 'telepathy' && top.length ? `${top.length === 1 ? 'Il posto è finito' : 'I posti sono finiti'} in ${secs(top.at(-1))}.`
       : me.refused ? `«${me.refused.word}» c’era già.`
       : entries.length ? 'Non hai inviato una risposta in tempo.' : 'Nessuno ha inviato una risposta in tempo.';
+  } else if (special === 'telepathy') {
+    title = mine.win ? `Telepatia con ${list(mine.mates)}!` : 'Nessuna telepatia';
+    sub = !mine.win ? 'Nessuno ha scritto la tua stessa risposta.'
+      : me.owes ? 'Scegli quale carta scartare.' : me.picked ? `Hai scartato la ${me.picked}. ${left}` : left;
   } else if (mine.win) {
-    $('table-title').textContent = me.cards.length ? `Hai scartato ${letters(won)}` : 'Hai finito le carte!';
-    $('table-sub').textContent = !me.cards.length ? 'Se nessuno contesta, hai vinto.' : me.cards.length === 1 ? 'Ti resta una sola carta.' : `Ti restano ${me.cards.length} carte.`;
+    title = me.cards.length ? `Hai scartato ${letters(won)}` : 'Hai finito le carte!';
+    sub = left;
   } else {
-    const lost = own.filter((e) => !e.win);
-    $('table-title').textContent = won.length ? `Hai scartato ${letters(won)}, ${letters(lost)} no`
+    const rival = outrun(mine, top);
+    title = won.length ? `Hai scartato ${letters(won)}, ${letters(lost)} no`
       : lost.length > 1 ? `${letters(lost).replace('la', 'La')} tornano da te` : `La ${mine.letter} torna da te`;
-    $('table-sub').textContent = race && !mine.valid ? `Per gli altri la tua risposta non vale: ${tally(mine)}.`
+    sub = race && !mine.valid ? `Per gli altri la tua risposta non vale: ${tally(mine)}.`
       : race ? `Tu ${secs(mine)}, ma l’ultimo posto è andato a ${top.at(-1).by} in ${secs(top.at(-1))}.`
       : rival ? `Stessi voti di ${rival.by}, ma più tempo: tu ${secs(mine)}, ${rival.by} ${secs(rival)}.`
       : mine.valid ? `Valida, ma fuori dalle prime ${top.length}: ${tally(mine)}.`
       : mine.yes + mine.no ? `Non ha la maggioranza: ${tally(mine)}.` : 'Nessuno ha votato la tua risposta.';
   }
 
-  if (me.swap && phase === 'result') $('table-sub').textContent = `Hai cambiato la ${me.swap.out} con la ${me.swap.into}.`;
+  const more = [];
+  const extra = me.owes ? 'scegli un’altra carta da scartare.' : me.picked ? `via anche la ${me.picked}.` : '';
+  const asked = won.find((e) => e.asked);
+  if (me.bet && won.length && extra) more.push(`Hai rischiato: ${extra}`);
+  if (me.bet && me.drawn) more.push(`Hai rischiato: peschi la ${me.drawn}.`);
+  if (asked?.hidden && extra) more.push(`Nessuno ti ha scoperto: ${extra}`);
+  if (asked?.found) more.push(asked.found === 1 ? 'Ti ha scoperto una persona.' : `Ti hanno scoperto in ${asked.found}.`);
+  if (me.swap) more.push(`Hai cambiato la ${me.swap.out} con la ${me.swap.into}.`);
+  if (me.gift) more.push(`Hai regalato la ${me.gift.card} a ${me.gift.to}.`);
+  more.push(...gifts());
+  const almost = players.filter((p) => !p.cards && p.id !== me.id).map((p) => p.name);
+  if (lastCall() && almost.length && me.cards.length) {
+    more.push(`Se nessuno contesta, ${almost.length > 1 ? 'vincono' : 'vince'} ${list(almost)}.`);
+  }
+  return [title, [sub, ...more].join(' ')];
+}
+const gifts = () => view.me.received.map((g) => `${g.from} ti ha regalato la ${g.card}.`);
+
+function table(fresh) {
+  const { phase, me, entries, players, topic } = view;
+  const over = phase === 'end';
+  const top = entries.filter((e) => e.win);
+  $('table').classList.toggle('ended', over);
+  const [title, sub] = outcome();
+  $('table-title').textContent = title;
+  $('table-sub').textContent = sub;
 
   const key = `${step} ${me.cards}`;
   if (fresh || key !== handKey) {
     handKey = key;
     $('table-hand').hidden = over && !me.cards.length;
-    $('table-hand').replaceChildren(...cards(me.cards, (l) =>
-      (own.some((e) => !e.win && l === e.letter) ? 'back' : l === me.swap?.into ? 'new' : '')));
+    const back = once(entries.filter((e) => e.mine && !e.win).map((e) => e.letter));
+    const got = once([me.swap?.into, me.drawn, ...me.received.map((g) => g.card)].filter(Boolean));
+    fillHand($('table-hand'), me.cards, (l) => (phase === 'deal' ? '' : got(l) ? 'new' : back(l) ? 'back' : ''));
   }
   if (fresh) {
     $('table-words').hidden = !entries.length;
     $('table-topic').textContent = topic;
     $('words').replaceChildren(...entries.map((e) => row(e, top)));
   }
-  const almost = players.filter((p) => !p.cards && p.id !== me.id).map((p) => p.name);
-  if (lastCall() && almost.length && me.cards.length) {
-    $('table-sub').textContent += ` Se nessuno contesta, ${almost.length > 1 ? 'vincono' : 'vince'} ${list(almost)}.`;
-  }
   $('standings').replaceChildren(...[...players].sort((a, b) => a.cards - b.cards).map((p) =>
     h('li', { className: p.on ? '' : 'off' },
       h('span', { textContent: p.name + (p.on ? '' : ' (non collegato)') }),
       h('span', { className: 'pips', role: 'img', ariaLabel: count(p.cards, 'carta', 'carte') },
-        ...Array.from({ length: RULES.cards }, (_, i) => h('i', { className: i < p.cards ? '' : 'no' }))))));
+        ...Array.from({ length: Math.max(RULES.cards, p.cards) }, (_, i) => h('i', { className: i < p.cards ? '' : 'no' }))))));
 
-  swapBox(fresh);
+  choiceBox(fresh);
   announce();
   const closing = lastCall();
   const ready = me.ready || tapped === view.round;
@@ -389,9 +446,10 @@ function table(fresh) {
   $('ready').textContent = over ? 'Gioca ancora'
     : !closing ? 'Ci sono'
     : !ready ? 'Conferma il risultato' : me.host ? 'Chiudi senza aspettare' : 'Confermato';
-  $('ready').disabled = over ? !enough : closing && ready && !me.host;
+  $('ready').disabled = over ? !enough : me.owes || (closing && ready && !me.host);
   $('table-wait').textContent = over
     ? me.host ? (enough ? '' : 'Servono almeno 3 giocatori collegati.') : `Per un’altra partita, aspetta ${players.find((p) => p.host).name}.`
+    : me.owes ? 'Prima scegli la carta da scartare.'
     : closing && ready ? (missing.length ? `Aspettiamo ${list(missing)}.` : '')
     : missing.length === 0 ? 'Gli altri aspettano te.' : '';
   show('table');
@@ -427,28 +485,66 @@ function announce() {
   if (!next) return;
   $('next-name').textContent = `Prossimo turno: ${next.name}`;
   $('next-text').textContent = next.text;
+  $('bet').hidden = view.next !== 'allin';
+  $('bet-safe').setAttribute('aria-pressed', String(!view.me.nextBet));
+  $('bet-risk').setAttribute('aria-pressed', String(!!view.me.nextBet));
 }
 
-/** «Swap!»: una carta mia in cambio di una delle tre offerte. */
-function swapBox(fresh) {
-  const { me, phase } = view;
-  const open = phase === 'result' && !!me.offer && !me.swap;
-  $('swap').hidden = !open;
-  if (!open) return;
-  if (fresh) trade = {};
-  const pick = (box, side, letters) => box.replaceChildren(...letters.map((l) => {
-    const b = h('button', { type: 'button', className: 'card', textContent: l });
-    b.setAttribute('aria-pressed', String(trade[side] === l));
-    b.setAttribute('aria-label', `${side === 'out' ? 'Dai via la' : 'Prendi la'} ${l}`);
-    b.addEventListener('click', () => { trade[side] = l; swapBox(false); });
-    return b;
-  }));
-  pick($('swap-out'), 'out', me.cards);
-  pick($('swap-in'), 'into', me.offer);
-  $('swap-go').disabled = !trade.out || !trade.into;
-  $('swap-go').textContent = trade.out && trade.into ? `Cambia la ${trade.out} con la ${trade.into}` : 'Scegli le due lettere';
+for (const [id, on] of [['bet-safe', false], ['bet-risk', true]]) {
+  $(id).addEventListener('click', () => session.act('bet', on));
 }
-$('swap-go').addEventListener('click', () => session.act('swap', trade));
+
+/** Cosa posso scegliere adesso: uno scambio, un regalo o una carta in più da scartare. */
+function choice() {
+  const { me, phase, players, special } = view;
+  if (phase !== 'result') return null;
+  if (me.owes) {
+    return {
+      kind: 'drop', title: special === 'telepathy' ? 'Scegli la carta da scartare' : 'Scarta un’altra carta',
+      rows: [['card', '', me.cards]], label: (t) => t.card && `Scarta la ${t.card}`,
+    };
+  }
+  if (me.offer && !me.swap) {
+    return {
+      kind: 'swap', title: 'Swap! Cambia una carta',
+      rows: [['out', 'Dai via', me.cards], ['into', 'Prendi', me.offer]],
+      label: (t) => t.out && t.into && `Cambia la ${t.out} con la ${t.into}`,
+    };
+  }
+  if (me.giftable?.length) {
+    const others = players.filter((p) => p.id !== me.id && p.cards);
+    return {
+      kind: 'gift', title: 'Regala una carta',
+      rows: [['card', 'Quale carta?', me.giftable], ['to', 'A chi?', others]],
+      label: (t) => t.card && t.to && `Regala la ${t.card} a ${others.find((p) => p.id === t.to)?.name}`,
+    };
+  }
+  return null;
+}
+
+function choiceBox(fresh) {
+  const c = choice();
+  $('choice').hidden = !c;
+  if (fresh || c?.kind !== tradeKind) trade = {};
+  tradeKind = c?.kind ?? '';
+  if (!c) return;
+  $('choice-title').textContent = c.title;
+  $('choice-rows').replaceChildren(...c.rows.flatMap(([side, title, options]) => {
+    const people = typeof options[0] === 'object';
+    const box = h('div', { className: people ? 'chips' : 'hand' });
+    box.append(...(people ? options : [...new Set(options)].map((l) => ({ id: l, name: l }))).map((o) => {
+      const b = h('button', { type: 'button', className: people ? 'chip' : 'card', textContent: o.name });
+      b.setAttribute('aria-pressed', String(trade[side] === o.id));
+      b.addEventListener('click', () => { trade[side] = o.id; choiceBox(false); });
+      return b;
+    }));
+    return title ? [h('p', { textContent: title }), box] : [box];
+  }));
+  const label = c.label(trade);
+  $('choice-go').disabled = !label;
+  $('choice-go').textContent = label || (c.kind === 'gift' ? 'Scegli carta e persona' : c.kind === 'swap' ? 'Scegli le due lettere' : 'Scegli una lettera');
+}
+$('choice-go').addEventListener('click', () => session.act(tradeKind, trade));
 
 function waiting() {
   const { players, me } = view;
@@ -459,8 +555,10 @@ function waiting() {
   $('seconds').textContent = '';
   const next = SPECIAL[view.next];
   $('special').textContent = next?.name ?? '';
-  $('hint').textContent = next?.short ?? 'L’argomento esce quando ci siete tutti.';
-  $('play-hand').replaceChildren(...cards(me.cards));
+  const risk = view.next === 'allin' && (me.nextBet ? 'Rischi: due carte via, o una in più.' : 'Giochi sul sicuro.');
+  $('hint').textContent = gifts().join(' ') || risk || next?.short || 'L’argomento esce quando ci siete tutti.';
+  const got = once(me.received.map((g) => g.card));
+  fillHand($('play-hand'), me.cards, (l) => (got(l) ? 'new' : ''));
   $('force').hidden = !me.host || !missing.length;
   $('fill').style.transform = '';
   show('play');
@@ -488,6 +586,31 @@ const SPECIAL = {
     text: 'Esce una frase con un buco. Riempilo con una delle tue lettere.',
     short: 'Riempi il buco nella frase.',
   },
+  gift: {
+    name: 'Regalo avvelenato!',
+    text: 'Se la tua risposta passa, oltre a scartare regali una tua carta a chi vuoi tu.',
+    short: 'Chi passa regala una carta.',
+  },
+  telepathy: {
+    name: 'Telepatia!',
+    text: 'Le lettere non contano. Scrivi quello che secondo te scriveranno gli altri: chi risponde come qualcun altro scarta una carta a scelta.',
+    short: 'Scrivi quello che scriveranno gli altri.',
+  },
+  allin: {
+    name: 'Tutto o niente!',
+    text: 'Decidi adesso, prima dell’argomento. Se rischi e passi scarti due carte. Se rischi e non passi ne peschi una.',
+    short: 'Chi rischia scarta due carte o ne pesca una.',
+  },
+  reverse: {
+    name: 'Al contrario!',
+    text: 'Conta la fine: una delle tue lettere deve essere tra le ultime due della parola. Con la T va bene gatto.',
+    short: 'La tua lettera va tra le ultime due.',
+  },
+  guess: {
+    name: 'Chi l’ha detto?',
+    text: 'Prima dei risultati si indovina chi ha scritto le risposte passate. Se nessuno ti scopre, scarti un’altra carta.',
+    short: 'Chi passa senza farsi scoprire scarta di più.',
+  },
 };
 
 /** Le risposte già date, comprese quelle che l'host non ha ancora confermato. */
@@ -496,10 +619,11 @@ function given() {
   return [...answers, ...outbox.filter((o) => !answers.some((a) => a.text === o.text))];
 }
 const done = () => given().length >= view.me.limit;
-const spare = () => view.me.cards.filter((l) => !given().some((a) => a.letter === l));
+const spare = () => minus(view.me.cards, given().map((a) => a.letter));
 
 function write(fresh) {
   const { phase, topic, me, players, special } = view;
+  const label = SPECIAL[special]?.name ?? '';
   const n = me.refused?.n ?? 0;
   if (fresh) outbox = [];
   else if (n > refusals) { // era già stata data: si riprova
@@ -510,10 +634,10 @@ function write(fresh) {
   }
   refusals = n;
   $('force').hidden = true;
-  $('special').textContent = SPECIAL[special]?.name ?? '';
+  $('special').textContent = me.bet ? `${label} Stai rischiando` : label;
   if (fresh) {
     $('word').value = '';
-    $('play-hand').replaceChildren(...cards(me.cards));
+    fillHand($('play-hand'), me.cards);
     if (phase === 'write') {
       topicAt = performance.now() - Math.max(0, view.turnMs - view.left);
       $('topic').textContent = topic;
@@ -531,16 +655,17 @@ function write(fresh) {
     lift('');
     const on = players.filter((p) => p.on);
     const what = all.length > 1 ? 'Inviate tutte e due' : `Inviata in ${secs(all[0])}`;
-    $('hint').textContent = `${what}. ${view.mode === 'race' ? freePlaces() : `Finito: ${on.filter((p) => p.done).length} su ${on.length}.`}`;
+    $('hint').textContent = `${what}. ${view.mode === 'race' && special !== 'telepathy' ? freePlaces() : `Finito: ${on.filter((p) => p.done).length} su ${on.length}.`}`;
   } else typing();
 }
 
 /** Alza le carte già giocate e quella che si sta per giocare. */
 function lift(letter) {
-  const used = given().map((a) => a.letter);
+  const used = once(given().map((a) => a.letter));
+  const typed = once([letter]);
   for (const c of $('play-hand').children) {
-    const up = c.textContent && (used.includes(c.textContent) || c.textContent === letter);
-    c.classList.toggle('up', !!up);
+    const up = !!c.textContent && (used(c.textContent) || typed(c.textContent));
+    c.classList.toggle('up', up);
     c.classList.toggle('dim', (!!letter || done()) && !up && !c.classList.contains('gone'));
   }
 }
@@ -549,15 +674,20 @@ function typing() {
   if (!view || view.phase !== 'write' || done()) return;
   if (timeUp === view.round) { $('hint').textContent = 'Tempo scaduto.'; return; }
   const { me, special, mode: style } = view;
-  const c = checkWord($('word').value, spare());
+  const c = checkWord($('word').value, spare(), view.rule);
   const first = given()[0];
   lift(c.why === 'letter' ? '' : c.letter);
-  $('hint').textContent = c.why === 'letter'
-    ? (me.cards.includes(c.letter) ? `La ${c.letter} l’hai già usata.` : `Non hai la ${c.letter}.`) + ` Inizia con ${spare().join(', ').replace(/, ([A-Z])$/, ' o $1')}.`
+  const mine = spare().join(', ').replace(/, ([A-Z])$/, ' o $1');
+  $('hint').textContent = c.why === 'letter' && view.rule === 'end' ? `Finisce con ${c.letters.join('')}: serve ${mine} tra le ultime due.`
+    : c.why === 'letter' ? (me.cards.includes(c.letter) ? `La ${c.letter} l’hai già usata.` : `Non hai la ${c.letter}.`) + ` Inizia con ${mine}.`
     : c.why === 'empty' && me.refused ? `«${me.refused.word}» c’è già. Cambia risposta.`
     : c.why === 'empty' && first ? `Inviata «${first.text}» in ${secs(first)}. Puoi darne un’altra.`
-    : c.why === 'empty' ? (special === 'complete' ? 'Riempi il buco con una delle tue lettere.' : 'Inizia con una delle tue lettere.')
-    : style === 'race' ? freePlaces() : '';
+    : c.why === 'empty' ? ({
+      complete: 'Riempi il buco con una delle tue lettere.',
+      reverse: 'Una tua lettera deve essere tra le ultime due.',
+      telepathy: 'Ogni parola va bene: pensa agli altri.',
+    }[special] ?? 'Inizia con una delle tue lettere.')
+    : style === 'race' && special !== 'telepathy' ? freePlaces() : '';
 }
 
 function freePlaces() {
@@ -572,7 +702,7 @@ $('word').addEventListener('input', () => {
 
 function submit() {
   if (view?.phase !== 'write' || done() || timeUp === view.round) return;
-  const c = checkWord($('word').value, spare());
+  const c = checkWord($('word').value, spare(), view.rule);
   if (!c.ok) return typing();
   const answer = { text: c.word, letter: c.letter, ms: Math.min(view.turnMs, Math.round(performance.now() - topicAt)) };
   outbox.push(answer);
@@ -634,6 +764,44 @@ function voteNote() {
   $('close-vote').hidden = !me.host || todo > 0 || !missing.length;
 }
 $('close-vote').addEventListener('click', () => session.act('force'));
+
+// -------------------------------------------------------- chi l'ha detto?
+
+function guessing(fresh) {
+  const { topic, entries, suspects, me, players } = view;
+  if (fresh) {
+    hunches = { ...me.guesses };
+    $('word').blur();
+    $('guess-topic').textContent = topic;
+    $('guess-list').replaceChildren(...entries.map((e) => {
+      const li = h('li', {}, h('span', { className: 'w', textContent: e.text }));
+      li.dataset.id = e.id;
+      if (e.mine) li.append(h('p', { textContent: 'È la tua. Fai finta di niente.' }));
+      else li.append(h('div', { className: 'chips' }, ...suspects.map((p) => {
+        const b = h('button', { type: 'button', className: 'chip', textContent: p.name });
+        b.dataset.who = p.id;
+        b.addEventListener('click', () => {
+          if (view.phase !== 'guess') return;
+          hunches[e.id] = p.id;
+          session.act('guess', { id: e.id, who: p.id });
+          if (view.phase === 'guess') guessing(false);
+        });
+        return b;
+      })));
+      return li;
+    }));
+  }
+  for (const b of $('guess-list').querySelectorAll('.chip')) {
+    b.setAttribute('aria-pressed', String(hunches[b.closest('li').dataset.id] === b.dataset.who));
+  }
+  const todo = entries.filter((e) => !e.mine && !(e.id in hunches)).length;
+  const missing = players.filter((p) => p.on && !p.done && p.id !== me.id).map((p) => p.name);
+  $('guess-note').textContent = todo ? `${todo === 1 ? 'Manca 1 risposta' : `Mancano ${todo} risposte`} da indovinare.`
+    : missing.length ? `Aspettiamo ${missing.length > 3 ? `${missing.length} giocatori` : list(missing)}.` : 'Avete finito tutti.';
+  $('close-guess').hidden = !me.host || todo > 0 || !missing.length;
+  show('guess');
+}
+$('close-guess').addEventListener('click', () => session.act('force'));
 
 // --------------------------------------------------------------- orologio
 

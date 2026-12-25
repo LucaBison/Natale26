@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, RULES, SPECIALS, checkWord, deal, placesFor, writeTime } from '../js/engine.js';
-import { GAPS, GAPS_18, TOPICS, TOPICS_18 } from '../js/topics.js';
+import { GAPS, GAPS_18, TELE, TELE_18, TOPICS, TOPICS_18 } from '../js/topics.js';
 
 const setup = (n, hands, rules = {}) => {
-  const g = new Game({ code: '1234', topics: TOPICS, gaps: GAPS, ...rules });
+  const g = new Game({ code: '1234', topics: TOPICS, gaps: GAPS, tele: TELE, ...rules });
   for (let i = 0; i < n; i++) g.join('s' + i, 'G' + i, 0, i === 0);
   g.start();
   g.s.players.forEach((p, i) => { p.cards = [...(hands?.[i] ?? ['A', 'B', 'C', 'D', 'E'])]; });
@@ -304,7 +304,7 @@ test('si gioca solo da 3 in su e nessun argomento è doppio', () => {
   g.join('a', 'A', 0, true);
   g.join('b', 'B', 0);
   assert.equal(g.start(), false);
-  const all = [...TOPICS, ...TOPICS_18, ...GAPS, ...GAPS_18];
+  const all = [...TOPICS, ...TOPICS_18, ...GAPS, ...GAPS_18, ...TELE, ...TELE_18];
   assert.equal(new Set(all).size, all.length);
   assert.ok(TOPICS.length >= 300 && TOPICS_18.length >= 300);
   assert.deepEqual(all.filter((t) => t.length > 58), []);
@@ -335,21 +335,22 @@ test('chi crea la stanza sceglie il tempo per scrivere', () => {
 
 const special = (type, n, hands, rules) => { const g = setup(n, hands, rules); g.s.next = type; return g; };
 
-test('un round speciale ogni 3, tutti e tre i tipi prima di ripetersi', () => {
+test('un round speciale ogni 3, tutti i tipi prima di ripetersi', () => {
   const g = setup(3);
   const seen = [];
   let t = 0;
-  for (let round = 1; round <= 18; round++) {
+  for (let round = 1; round <= 48; round++) {
     const announced = g.view('p1', t).next;
     t = toVote(g, [null, null, null], t) + 1;
     assert.equal(g.s.special, announced); // annunciato nel turno prima
     assert.equal(!!g.s.special, round % 3 === 0);
     if (g.s.special) seen.push(g.s.special);
     if (g.s.special === 'complete') assert.ok(GAPS.includes(g.s.topic));
+    else if (g.s.special === 'telepathy') assert.ok(TELE.includes(g.s.topic));
     else assert.ok(TOPICS.includes(g.s.topic));
   }
-  assert.deepEqual([...seen.slice(0, 3)].sort(), [...SPECIALS].sort());
-  assert.deepEqual([...seen.slice(3, 6)].sort(), [...SPECIALS].sort());
+  assert.deepEqual([...seen.slice(0, 8)].sort(), [...SPECIALS].sort());
+  assert.deepEqual([...seen.slice(8, 16)].sort(), [...SPECIALS].sort());
   assert.ok(seen.every((x, i) => x !== seen[i - 1]));
 });
 
@@ -424,4 +425,126 @@ test('swap a tempo: se la risposta viene annullata, salta anche lo scambio', () 
   assert.deepEqual(g.player('p1').cards, ['A', 'B', 'C', 'D', 'E']);
   assert.deepEqual(g.player('p2').cards, kept);
   assert.equal(g.player('p3').offer.length, 3); // è passata la terza
+});
+
+test('regalo avvelenato: chi passa dà una carta a un altro, mai l’ultima', () => {
+  const g = special('gift', 3, [['A', 'Q', 'Z'], ['B', 'Q'], ['C', 'D']]);
+  const t = toVote(g, ['ape', 'bue', null]);
+  voteAll(g, 'p1', 'bue'); voteAll(g, 'p2', 'ape'); voteAll(g, 'p3', 'ape', 'bue');
+  settle(g, t + 1);
+  assert.deepEqual(hands(g), [2, 1, 2]);
+  assert.deepEqual(g.view('p1', t).me.giftable, ['Q', 'Z']);
+  assert.equal(g.view('p2', t).me.giftable, null); // gli resta una carta sola
+  assert.equal(g.gift('p1', 'Q', 'p1'), false);
+  assert.equal(g.gift('p3', 'C', 'p1'), false); // non è passato
+  assert.ok(g.gift('p1', 'Q', 'p2'));
+  assert.deepEqual(g.s.players.map((p) => p.cards), [['Z'], ['Q', 'Q'], ['C', 'D']]);
+  assert.deepEqual(g.view('p2', t).me.received, [{ card: 'Q', from: 'G0' }]);
+  assert.equal(g.gift('p1', 'Z', 'p3'), false); // un regalo solo
+});
+
+test('con due carte uguali se ne scarta una per volta', () => {
+  const g = setup(3, [['Q', 'Q'], ['B', 'C'], ['D', 'E']]);
+  const t = toVote(g, ['quadro', null, null]);
+  voteAll(g, 'p2', 'quadro'); voteAll(g, 'p3', 'quadro');
+  settle(g, t + 1);
+  assert.deepEqual(g.player('p1').cards, ['Q']);
+});
+
+test('regalo a tempo: una contestazione accolta fa tornare indietro il regalo', () => {
+  const g = special('gift', 4, null, { mode: 'race', wanted: 1 });
+  const t = rush(g, ['ape']);
+  g.tick(t + RULES.settleMs);
+  g.gift('p1', 'E', 'p2');
+  assert.deepEqual(hands(g), [3, 6, 5, 5]);
+  g.contest('p2', 'r0'); g.vote('p3', 'r0', false); g.vote('p4', 'r0', false);
+  settle(g, t + 5000);
+  assert.deepEqual(hands(g), [5, 5, 5, 5]);
+});
+
+test('telepatia: passa chi scrive la stessa cosa, e sceglie cosa scartare', () => {
+  const g = special('telepathy', 4);
+  const t = toVote(g, ['Il Rosso', 'rosso', 'blu', null]); // le lettere non contano, si salta il voto
+  assert.equal(g.s.phase, 'result');
+  assert.deepEqual(g.view('p1', t).entries.map((e) => [e.by, e.win, e.mates]), [['G0', true, ['G1']], ['G1', true, ['G0']], ['G2', false, []]]);
+  assert.deepEqual(hands(g), [5, 5, 5, 5]);
+  g.ready('p1');
+  assert.equal(g.player('p1').ready, false); // prima deve scegliere
+  assert.equal(g.drop('p3', 'A'), false);
+  assert.ok(g.drop('p1', 'C'));
+  g.ready('p1');
+  assert.deepEqual([g.player('p1').cards.join(''), g.player('p1').ready], ['ABDE', true]);
+  g.force(t); // chi non ha scelto scarta la lettera più rara
+  assert.deepEqual(g.player('p2').cards, ['A', 'B', 'C', 'D']);
+});
+
+test('telepatia: con una carta sola si vince subito, e a tempo si aspettano tutti', () => {
+  const g = special('telepathy', 3, [['A'], ['B', 'C'], ['D', 'E']]);
+  toVote(g, ['sole', 'sole', 'luna']);
+  assert.equal(g.s.phase, 'end');
+  const h = special('telepathy', 4, null, { mode: 'race', wanted: 1 });
+  const t = rush(h, ['sole', 'luna', 'sole']);
+  h.tick(t + 2000);
+  assert.equal(h.s.phase, 'write');
+  h.word('p4', 'mare', t + 2100);
+  h.tick(t + 2101);
+  assert.equal(h.s.phase, 'result');
+  assert.equal(h.contest('p2', h.s.entries[0].id), false);
+});
+
+test('tutto o niente: chi rischia scarta due carte o ne pesca una', () => {
+  const g = special('allin', 4);
+  assert.ok(g.bet('p1', true)); g.bet('p2', true); g.bet('p4', true); g.bet('p4', false);
+  const t = toVote(g, ['ape', 'bue', 'cane', null]);
+  assert.equal(g.bet('p3', true), false); // troppo tardi
+  voteAll(g, 'p1', 'cane'); voteAll(g, 'p2', 'ape', 'cane'); voteAll(g, 'p3', 'ape'); voteAll(g, 'p4', 'ape', 'cane');
+  settle(g, t + 1);
+  assert.deepEqual(hands(g), [4, 6, 4, 5]);
+  assert.deepEqual(['p1', 'p2', 'p3', 'p4'].map((p) => g.view(p, t).me.owes), [true, false, false, false]);
+  assert.ok(!'ABCDE'.includes(g.view('p2', t).me.drawn));
+  g.drop('p1', 'E');
+  assert.deepEqual(hands(g), [3, 6, 4, 5]);
+});
+
+test('tutto o niente: con due carte chi rischia e passa ha vinto', () => {
+  const g = special('allin', 3, [['A', 'B'], ['C', 'D'], ['E', 'F']]);
+  g.bet('p1', true);
+  const t = toVote(g, ['ape', null, null]);
+  voteAll(g, 'p2', 'ape'); voteAll(g, 'p3', 'ape');
+  settle(g, t + 1);
+  assert.equal(g.s.phase, 'end');
+});
+
+test('al contrario: conta una delle ultime due lettere', () => {
+  assert.equal(checkWord('burrata', ['T'], 'end').letter, 'T');
+  assert.equal(checkWord('perché!', ['E'], 'end').letter, 'E');
+  assert.equal(checkWord('burrata', ['B', 'R'], 'end').ok, false);
+  assert.deepEqual(checkWord('cane', ['Z'], 'end').letters, ['N', 'E']);
+  const g = special('reverse', 3, [['T', 'Z'], ['B', 'C'], ['D', 'F']]);
+  const t = toWrite(g, 0);
+  assert.equal(g.word('p1', 'zucca', t), false);
+  assert.ok(g.word('p1', 'gatto', t));
+  assert.equal(g.player('p1').answers[0].letter, 'T');
+});
+
+test('chi l’ha detto: chi passa senza farsi scoprire scarta un’altra carta', () => {
+  const g = special('guess', 4);
+  const t = toVote(g, ['ape', 'bue', 'cane', null]);
+  voteAll(g, 'p1', 'bue'); voteAll(g, 'p2', 'ape'); voteAll(g, 'p3', 'ape', 'bue'); voteAll(g, 'p4', 'ape', 'bue');
+  settle(g, t + 1);
+  assert.equal(g.s.phase, 'guess');
+  const v = g.view('p4', t);
+  assert.deepEqual(v.entries.map((e) => e.text).sort(), ['ape', 'bue']); // solo quelle passate, senza autore
+  assert.ok(v.entries.every((e) => !('by' in e)));
+  assert.deepEqual(v.suspects.map((x) => x.name), ['G0', 'G1', 'G2']); // chi non ha scritto non è sospetto
+  const [ape, bue] = ['ape', 'bue'].map((w) => idOf(g, w));
+  assert.equal(g.guess('p1', ape, 'p2'), false);
+  assert.equal(g.guess('p1', bue, 'p4'), false);
+  g.guess('p1', bue, 'p2'); g.guess('p2', ape, 'p3'); g.guess('p3', ape, 'p2'); g.guess('p3', bue, 'p1');
+  g.guess('p4', ape, 'p3'); g.guess('p4', bue, 'p3');
+  settle(g, t + 5000);
+  assert.equal(g.s.phase, 'result');
+  assert.deepEqual(['p1', 'p2'].map((p) => g.view(p, t).me.owes), [true, false]); // bue è stata scoperta da G0
+  g.drop('p1', 'B');
+  assert.deepEqual(hands(g), [3, 4, 5, 5]);
 });

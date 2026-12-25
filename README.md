@@ -33,6 +33,11 @@ Ne arriva uno ogni tre turni, annunciato nel turno prima. Escono tutti i tipi pr
 - **Vale doppio!** Il tempo cresce della metà e ognuno può dare due risposte, con due lettere diverse. Raddoppiano anche i posti, quindi si possono scartare due carte.
 - **Swap!** Chi passa può cambiare una delle carte che gli restano con una di tre lettere nuove.
 - **Completa!** Al posto dell'argomento c'è una frase con uno spazio da riempire.
+- **Regalo avvelenato!** Chi passa può regalare una sua carta a un altro giocatore. L'ultima carta non si regala.
+- **Telepatia!** Le lettere non contano: passa chi ha scritto la stessa risposta di qualcun altro, e sceglie una carta da scartare. Non si vota.
+- **Tutto o niente!** Prima dell'argomento si decide se rischiare: chi passa scarta due carte, chi non passa ne pesca una.
+- **Al contrario!** Conta la fine: una delle tue lettere deve essere tra le ultime due della parola.
+- **Chi l'ha detto?** Prima dei risultati si indovina chi ha scritto le risposte passate. Chi non viene scoperto da nessuno scarta un'altra carta.
 
 ### In entrambe
 
@@ -52,7 +57,7 @@ In ogni caso chi ha creato la stanza deve restare sulla pagina: se la chiude, la
 | File | Contenuto |
 | --- | --- |
 | `js/engine.js` | Regole e turni. Tempi e numero di carte sono in `RULES` |
-| `js/topics.js` | Gli argomenti, uno per riga: `TOPICS` per tutti, `TOPICS_18` per adulti. `GAPS` e `GAPS_18` sono le frasi da completare |
+| `js/topics.js` | Gli argomenti, uno per riga: `TOPICS` per tutti, `TOPICS_18` per adulti. `GAPS` e `GAPS_18` sono le frasi da completare, `TELE` e `TELE_18` gli argomenti di Telepatia |
 | `js/net.js` | Stanze e collegamento tra i telefoni |
 | `js/relay.js` | Collegamento di riserva |
 | `js/app.js` | Schermate |

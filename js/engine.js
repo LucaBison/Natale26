@@ -34,22 +34,35 @@ export const clean = (text, max) =>
 const key = (text) =>
   text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 
-export function initial(text) {
-  const m = key(clean(text, RULES.maxWord)).match(/[A-Z]/);
-  return m ? m[0] : '';
-}
+const alpha = (text) => key(text).replace(/[^A-Z]/g, '');
+const plain = (text) => key(text).replace(/[^A-Z0-9]/g, '');
 
 /** Due risposte sono uguali se cambiano solo maiuscole, accenti, spazi o punteggiatura. */
-const same = (a, b) => key(a).replace(/[^A-Z0-9]/g, '') === key(b).replace(/[^A-Z0-9]/g, '');
+const same = (a, b) => plain(a) === plain(b);
 
-/** La prima lettera della risposta decide quale carta si gioca. */
-export function checkWord(text, cards) {
+/** Per la telepatia «il gatto», «un gatto» e «gatto» sono la stessa risposta. */
+const bare = (text) => plain(key(text).replace(/^((IL|LO|LA|I|GLI|LE|UN|UNO|UNA)\s+|(L|UN)\s*['’]\s*)(?=\S)/, ''));
+
+/**
+ * La risposta decide quale carta si gioca.
+ * start: conta la prima lettera. end: una delle ultime due. free: le lettere non contano.
+ */
+export function checkWord(text, cards, rule = 'start') {
   const word = clean(text, RULES.maxWord);
-  const letter = initial(word);
-  if (!letter) return { ok: false, letter: '', why: 'empty' };
-  if (!cards.includes(letter)) return { ok: false, letter, why: 'letter' };
-  if (key(word).replace(/[^A-Z]/g, '').length < 2) return { ok: false, letter, why: 'short' };
-  return { ok: true, letter, word };
+  const all = alpha(word);
+  if (!all) return { ok: false, letter: '', letters: [], why: 'empty' };
+  const letters = rule === 'free' ? [] : rule === 'end' ? [...all.slice(-2)] : [all[0]];
+  const letter = letters.find((l) => cards.includes(l)) ?? '';
+  if (rule !== 'free' && !letter) return { ok: false, letter: letters.at(-1), letters, why: 'letter' };
+  if (all.length < 2) return { ok: false, letter, letters, why: 'short' };
+  return { ok: true, letter, letters, word };
+}
+
+/** `cards` senza `letters`, una copia alla volta: con i regali si possono avere doppioni. */
+export function minus(cards, letters) {
+  const out = [...cards];
+  for (const l of letters) if (out.includes(l)) out.splice(out.indexOf(l), 1);
+  return out;
 }
 
 export function shuffle(list, rng = Math.random) {
@@ -98,30 +111,35 @@ export const MODES = ['chill', 'race'];
 /**
  * I round speciali.
  * double: due risposte a testa. swap: chi passa può cambiare una carta. complete: frase con un buco.
+ * gift: chi passa regala una carta. telepathy: passa chi scrive la stessa cosa di un altro.
+ * allin: chi rischia scarta due carte o ne pesca una. reverse: conta la fine della parola.
+ * guess: chi passa senza farsi scoprire scarta un'altra carta.
  */
-export const SPECIALS = ['double', 'swap', 'complete'];
+export const SPECIALS = ['double', 'swap', 'complete', 'gift', 'telepathy', 'allin', 'reverse', 'guess'];
 
 /** Cambia quando stanze salvate o pagine vecchie non sono più compatibili con le regole nuove. */
-export const VERSION = 7;
+export const VERSION = 8;
+
+const fresh = () => ({
+  topic: '', deadline: 0, entries: [], votes: {}, guesses: {}, contest: null, places: 0, from: 0, closeAt: 0,
+  special: '', next: '',
+});
+const decks = () => ({ bag: [], deck: [], gapDeck: [], teleDeck: [] });
 
 export class Game {
-  constructor({ code, topics, gaps = [], writeMs = RULES.writeMs, mode = 'chill', wanted = RULES.places, adult = false, rng = Math.random, state = null }) {
+  constructor({ code, topics, gaps = [], tele = [], writeMs = RULES.writeMs, mode = 'chill', wanted = RULES.places, adult = false, rng = Math.random, state = null }) {
     this.rng = rng;
-    this.topics = topics;
-    this.gaps = gaps;
+    Object.assign(this, { topics, gaps, tele });
     this.s = state ?? {
-      code, writeMs, mode, wanted, adult, phase: 'lobby', round: 0, topic: '', deadline: 0,
-      players: [], entries: [], votes: {}, contest: null, places: 0, from: 0, closeAt: 0,
-      special: '', next: '', turnMs: writeMs, bag: [], deck: [], gapDeck: [], seat: 0, version: VERSION,
+      code, writeMs, turnMs: writeMs, mode, wanted, adult, phase: 'lobby', round: 0,
+      players: [], seat: 0, version: VERSION, ...fresh(), ...decks(),
     };
-    // Stanze salvate da una versione precedente del gioco.
-    this.s.writeMs ??= RULES.writeMs;
-    if (this.s.version !== VERSION) {
-      this.s.mode ??= 'chill';
-      this.s.wanted ??= RULES.places;
-      this.s.adult ??= false;
-      Object.assign(this.s, { version: VERSION, contest: null, votes: {}, closeAt: 0, special: '', next: '', turnMs: this.s.writeMs, bag: [], deck: [], gapDeck: [], entries: [], phase: this.s.phase === 'lobby' ? 'lobby' : 'deal' });
-      for (const p of this.s.players) Object.assign(p, blank());
+    if (this.s.version !== VERSION) { // stanza salvata da una versione precedente del gioco
+      const { phase, players, writeMs: ms = RULES.writeMs, mode: m = 'chill', wanted: w = RULES.places, adult: a = false } = this.s;
+      Object.assign(this.s, fresh(), decks(), {
+        version: VERSION, writeMs: ms, turnMs: ms, mode: m, wanted: w, adult: a, phase: phase === 'lobby' ? 'lobby' : 'deal',
+      });
+      for (const p of players) Object.assign(p, blank());
     }
     this.dirty = true;
   }
@@ -175,13 +193,13 @@ export class Game {
     if (!['lobby', 'end'].includes(this.s.phase) || this.on.length < RULES.minPlayers) return false;
     this.s.players = this.on;
     for (const p of this.s.players) Object.assign(p, blank(), { cards: deal(RULES.cards, this.rng) });
-    Object.assign(this.s, { phase: 'deal', round: 0, topic: '', special: '', next: '', entries: [] });
+    Object.assign(this.s, fresh(), { phase: 'deal', round: 0 });
     return (this.dirty = true);
   }
 
   ready(id) {
     const p = this.player(id);
-    if (!p || !['deal', 'result'].includes(this.s.phase) || p.ready) return;
+    if (!p || !['deal', 'result'].includes(this.s.phase) || p.ready || this.#owes(p)) return;
     p.ready = true;
     this.dirty = true;
   }
@@ -189,8 +207,12 @@ export class Game {
   /** L'host va avanti anche se manca qualcuno. */
   force(now) {
     if (this.s.phase === 'vote') this.#closeVote();
+    else if (this.s.phase === 'guess') this.#closeGuess();
     else if (['deal', 'result'].includes(this.s.phase)) this.#proceed(now);
   }
+
+  /** Cosa conta della parola in questo turno: vedi checkWord. */
+  get rule() { return { reverse: 'end', telepathy: 'free' }[this.s.special] ?? 'start'; }
 
   /**
    * `ms` è il tempo misurato sul telefono di chi risponde, da quando ha visto l'argomento:
@@ -199,18 +221,20 @@ export class Game {
   word(id, text, now, ms = NaN) {
     const p = this.player(id);
     if (!p || this.s.phase !== 'write' || this.#answered(p)) return false;
-    const used = p.answers.map((a) => a.letter);
-    const c = checkWord(text, p.cards.filter((l) => !used.includes(l)));
+    const c = checkWord(text, minus(p.cards, p.answers.map((a) => a.letter)), this.rule);
     if (!c.ok) return false;
     const before = this.#answers();
-    if (before.some((a) => same(a.text, c.word))) {
+    if (this.s.special !== 'telepathy' && before.some((a) => same(a.text, c.word))) {
       p.refused = { word: c.word, n: (p.refused?.n ?? 0) + 1 };
       return !(this.dirty = true);
     }
     const arrived = now - this.s.from;
     const took = Math.max(0, arrived - RULES.lagMs, Math.min(arrived, Number.isFinite(ms) ? ms : arrived));
     p.answers.push({ text: c.word, letter: c.letter, ms: Math.min(took, this.s.turnMs), nth: before.length });
-    if (this.s.mode === 'race' && before.length + 1 >= this.s.places) this.s.closeAt ||= now + RULES.settleMs;
+    // A tempo si chiude ai primi posti; per la telepatia invece bisogna aspettare tutti.
+    if (this.s.mode === 'race' && this.s.special !== 'telepathy' && before.length + 1 >= this.s.places) {
+      this.s.closeAt ||= now + RULES.settleMs;
+    }
     return (this.dirty = true);
   }
 
@@ -218,20 +242,11 @@ export class Game {
   #limit(p) { return Math.min(this.s.special === 'double' ? 2 : 1, p.cards.length); }
   #answered(p) { return p.answers.length >= this.#limit(p); }
 
-  /** «Swap!»: chi è passato cambia una carta rimasta con una delle lettere offerte. */
-  swap(id, out, into) {
-    const p = this.player(id);
-    if (!p || this.s.phase !== 'result' || p.swap) return false;
-    if (!p.offer?.includes(into) || !p.cards.includes(out)) return false;
-    p.swap = { out, into };
-    p.cards = exchange(p.cards, p.swap);
-    return (this.dirty = true);
-  }
-
   /** A tempo: chi non è convinto di una risposta passata la mette ai voti. */
   contest(id, entryId) {
     const e = this.s.entries.find((x) => x.id === entryId);
-    if (this.s.mode !== 'race' || this.s.phase !== 'result' || !this.player(id)?.on) return false;
+    if (this.s.mode !== 'race' || this.s.special === 'telepathy') return false;
+    if (this.s.phase !== 'result' || !this.player(id)?.on) return false;
     if (!e?.win || e.contested || e.by === id) return false;
     this.s.contest = { entry: e.id, by: id };
     this.s.votes = { [id]: { [e.id]: false } };
@@ -258,6 +273,68 @@ export class Game {
     return this.#ballot().every((e) => e.by === id || e.id in (this.s.votes[id] ?? {}));
   }
 
+  /** «Chi l'ha detto?»: chi pensi che abbia scritto una risposta passata. */
+  guess(id, entryId, who) {
+    const e = this.s.phase === 'guess' && this.#asked().find((x) => x.id === entryId);
+    if (!e || !this.player(id) || e.by === id || who === id || !this.player(who)?.answers.length) return false;
+    (this.s.guesses[id] ??= {})[e.id] = who;
+    return (this.dirty = true);
+  }
+
+  #asked() { return this.s.entries.filter((e) => e.asked); }
+  #guessed(id) {
+    return this.#asked().every((e) => e.by === id || e.id in (this.s.guesses[id] ?? {}));
+  }
+
+  /** «Tutto o niente!»: si decide prima di vedere l'argomento. */
+  bet(id, on) {
+    const p = this.player(id);
+    if (!p || p.ready || this.s.next !== 'allin' || !['deal', 'result'].includes(this.s.phase)) return false;
+    p.nextBet = !!on;
+    return (this.dirty = true);
+  }
+
+  /** «Swap!»: chi è passato cambia una carta rimasta con una delle lettere offerte. */
+  swap(id, out, into) {
+    const p = this.player(id);
+    if (!p || this.s.phase !== 'result' || p.swap) return false;
+    if (!p.offer?.includes(into) || !p.cards.includes(out)) return false;
+    p.swap = { out, into };
+    p.cards = exchange(p.cards, p.swap);
+    return (this.dirty = true);
+  }
+
+  /** «Regalo avvelenato!»: chi è passato dà una sua carta a un altro. L'ultima non si regala. */
+  gift(id, card, toId) {
+    const p = this.player(id);
+    const to = this.player(toId);
+    if (!p?.mayGift || p.gift || this.s.phase !== 'result' || !to?.cards.length || to === p) return false;
+    if (!this.#giftable(p).includes(card)) return false;
+    p.gift = { card, to: toId };
+    this.#deliver(p);
+    return (this.dirty = true);
+  }
+
+  #received(p) { return this.s.players.filter((q) => q.gift?.to === p.id); }
+  /** Non si rigira un regalo appena ricevuto. */
+  #giftable(p) { return minus(p.cards, this.#received(p).map((q) => q.gift.card)); }
+  #deliver(p) {
+    const to = this.player(p.gift.to);
+    p.cards = minus(p.cards, [p.gift.card]);
+    to.cards = [...to.cards, p.gift.card].sort();
+  }
+
+  /** La carta in più da scartare, quando un round speciale la concede. */
+  drop(id, letter) {
+    const p = this.player(id);
+    if (!p || this.s.phase !== 'result' || !this.#owes(p) || !p.cards.includes(letter)) return false;
+    p.picked = letter;
+    p.cards = minus(p.cards, [letter]);
+    return (this.dirty = true);
+  }
+
+  #owes(p) { return this.s.phase === 'result' && p.extra && !p.picked && !this.#finished(); }
+
   // ---- orologio ---------------------------------------------------------
 
   tick(now, timeout = 9_000) {
@@ -278,16 +355,27 @@ export class Game {
         && ((this.s.closeAt && now >= this.s.closeAt) || on.every((p) => this.#answered(p)));
       if (full || now >= deadline + RULES.graceMs) this.#closeWrite();
     } else if (phase === 'vote') {
-      if (!on.every((p) => this.#voted(p.id))) this.s.closeAt = 0;
-      else this.s.closeAt ||= now + RULES.settleMs;
-      if (this.s.closeAt && now >= this.s.closeAt) this.#closeVote();
+      if (this.#settled(now, on.every((p) => this.#voted(p.id)))) this.#closeVote();
+    } else if (phase === 'guess') {
+      if (this.#settled(now, on.every((p) => this.#guessed(p.id)))) this.#closeGuess();
     }
+  }
+
+  /** Hanno finito tutti, e da un attimo: così l'ultimo tocco si può ancora correggere. */
+  #settled(now, all) {
+    if (!all) this.s.closeAt = 0;
+    else this.s.closeAt ||= now + RULES.settleMs;
+    return !!this.s.closeAt && now >= this.s.closeAt;
   }
 
   /** A tempo si vince solo adesso: fino a qui una risposta si può ancora contestare. */
   #proceed(now) {
-    if (this.s.phase === 'result' && this.#finished()) this.#go('end');
-    else this.#count(now);
+    if (this.s.phase === 'result' && this.#finished()) return this.#go('end');
+    // Chi è andato via senza scegliere scarta la lettera più rara.
+    for (const p of this.s.players.filter((q) => this.#owes(q))) {
+      this.drop(p.id, [...p.cards].sort((a, b) => LETTERS[a] - LETTERS[b])[0]);
+    }
+    this.#count(now);
   }
 
   #finished() { return this.s.players.some((p) => !p.cards.length); }
@@ -299,17 +387,20 @@ export class Game {
   }
 
   #count(now) {
-    this.s.round++;
-    this.s.special = this.s.next;
-    this.s.next = (this.s.round + 1) % RULES.specialEvery === 0 ? this.#drawSpecial() : '';
-    this.s.topic = this.s.special === 'complete' ? this.#drawFrom('gapDeck', this.gaps) : this.#drawFrom('deck', this.topics);
-    this.s.turnMs = this.s.special === 'double' ? Math.ceil((this.s.writeMs * RULES.doubleTime) / 1000) * 1000 : this.s.writeMs;
-    this.s.entries = [];
-    this.s.votes = {};
-    this.s.closeAt = 0;
-    for (const p of this.s.players) Object.assign(p, blank());
-    this.s.places = placesFor(this.on.length, this.s.wanted);
-    if (this.s.special === 'double') { // il doppio dei posti, ma una risposta può sempre restare fuori
+    const { next, writeMs } = this.s;
+    const round = this.s.round + 1;
+    Object.assign(this.s, fresh(), {
+      round,
+      special: next,
+      next: (round + 1) % RULES.specialEvery === 0 ? this.#drawSpecial() : '',
+      topic: next === 'complete' ? this.#drawFrom('gapDeck', this.gaps)
+        : next === 'telepathy' ? this.#drawFrom('teleDeck', this.tele)
+        : this.#drawFrom('deck', this.topics),
+      turnMs: next === 'double' ? Math.ceil((writeMs * RULES.doubleTime) / 1000) * 1000 : writeMs,
+      places: placesFor(this.on.length, this.s.wanted),
+    });
+    for (const p of this.s.players) Object.assign(p, blank(), { bet: next === 'allin' && p.nextBet });
+    if (next === 'double') { // il doppio dei posti, ma una risposta può sempre restare fuori
       const total = this.on.reduce((n, p) => n + this.#limit(p), 0);
       this.s.places = Math.min(this.s.places * 2, Math.max(1, total - 1));
     }
@@ -324,20 +415,28 @@ export class Game {
   /** Escono tutti prima di ripetersi, e mai due volte di fila lo stesso. */
   #drawSpecial() {
     if (!this.s.bag.length) {
-      this.s.bag = shuffle(SPECIALS.filter((x) => x !== 'complete' || this.gaps.length), this.rng);
+      const missing = { complete: !this.gaps.length, telepathy: !this.tele.length };
+      this.s.bag = shuffle(SPECIALS.filter((x) => !missing[x]), this.rng);
       if (this.s.bag.at(-1) === this.s.last) this.s.bag.reverse();
     }
     return (this.s.last = this.s.bag.pop());
   }
 
   #closeWrite() {
+    const { mode, special } = this.s;
     for (const p of this.s.players) p.hand = p.cards;
     const wrote = this.s.players.flatMap((p) => p.answers.map((a) => ({ ...a, by: p.id })));
     // Per il voto le risposte si mescolano: non si deve capire di chi sono.
-    this.s.entries = (this.s.mode === 'chill' ? shuffle(wrote, this.rng) : wrote)
-      .map((a, i) => ({ id: 'r' + i, ...a, valid: this.s.mode === 'race' }));
-    if (this.s.mode === 'chill' && wrote.length) this.#go('vote');
-    else this.#rank();
+    this.s.entries = (mode === 'chill' ? shuffle(wrote, this.rng) : wrote)
+      .map((a, i) => ({ id: 'r' + i, ...a, valid: mode === 'race' }));
+    if (special === 'telepathy') {
+      this.#match();
+      this.#settle();
+    } else if (mode === 'chill' && wrote.length) this.#go('vote');
+    else {
+      this.#order();
+      this.#afterPass();
+    }
   }
 
   #closeVote() {
@@ -351,34 +450,83 @@ export class Game {
       e.contested = !!contest;
     }
     this.s.contest = null;
-    this.#rank();
+    this.#order();
+    if (contest) this.#settle();
+    else this.#afterPass();
   }
 
-  /**
-   * Chi passa scarta la carta, gli altri la riprendono. In chill contano i voti e a parità
-   * il tempo; a tempo conta solo il tempo.
-   */
-  #rank() {
-    const { entries, players, places, mode } = this.s;
+  /** In chill contano i voti e a parità il tempo; a tempo conta solo il tempo. */
+  #order() {
+    const { entries, places, mode } = this.s;
     const faster = (a, b) => a.ms - b.ms || a.nth - b.nth;
     if (mode === 'race') entries.sort(faster);
     else entries.sort((a, b) => b.valid - a.valid || b.yes - a.yes || a.no - b.no || faster(a, b));
     let free = places;
     for (const e of entries) e.win = e.valid && free-- > 0;
+  }
+
+  /** Telepatia: passano tutte le risposte che ha scritto anche qualcun altro. */
+  #match() {
+    const { entries } = this.s;
+    for (const e of entries) {
+      e.mates = entries.filter((x) => x !== e && bare(x.text) === bare(e.text)).map((x) => x.by);
+      e.win = e.valid = e.mates.length > 0;
+    }
+    entries.sort((a, b) => b.mates.length - a.mates.length || bare(a.text).localeCompare(bare(b.text)) || a.ms - b.ms);
+  }
+
+  #afterPass() {
+    const passed = this.s.entries.filter((e) => e.win);
+    if (this.s.special !== 'guess' || !passed.length) return this.#settle();
+    for (const e of passed) e.asked = true;
+    this.s.closeAt = 0;
+    this.#go('guess');
+  }
+
+  #closeGuess() {
+    for (const e of this.#asked()) {
+      const all = Object.values(this.s.guesses).map((g) => g[e.id]).filter(Boolean);
+      e.found = all.filter((who) => who === e.by).length;
+      e.hidden = all.length > 0 && !e.found;
+    }
+    this.#settle();
+  }
+
+  /**
+   * Le carte di tutti dopo questo turno, sempre ricalcolate da quelle che avevano all'inizio:
+   * così una contestazione annulla anche scambi, regali e scarti in più.
+   */
+  #settle() {
+    const { entries, players, special, mode } = this.s;
     for (const p of players) {
       p.ready = false;
-      const mine = entries.filter((e) => e.by === p.id);
-      if (!mine.length) continue;
-      const gone = mine.filter((e) => e.win).map((e) => e.letter);
-      p.cards = p.hand.filter((c) => !gone.includes(c));
-      if (this.s.special !== 'swap') continue;
-      // Una contestazione può togliere il diritto allo scambio, o darlo a chi passa dopo.
-      const allowed = gone.length > 0 && p.cards.length > 0;
-      p.offer = allowed ? p.offer ?? draw(RULES.offers, this.rng, p.hand) : null;
-      if (!allowed) p.swap = null;
-      if (p.swap) p.cards = exchange(p.cards, p.swap);
+      p.hand ??= p.cards;
+      const won = entries.filter((e) => e.by === p.id && e.win);
+      p.passed = won.length > 0;
+      p.cards = minus(p.hand, won.map((e) => e.letter));
+      p.extra = p.passed && (special === 'telepathy' || (special === 'allin' && p.bet)
+        || (special === 'guess' && won.some((e) => e.hidden)));
+      if (special === 'allin' && p.bet && !p.passed) {
+        p.drawn ??= draw(1, this.rng, p.hand)[0];
+        p.cards = [...p.cards, p.drawn].sort();
+      }
+      if (p.extra && p.cards.length < 2) { // non c'è niente da scegliere
+        p.picked = p.cards[0] ?? null;
+        p.cards = [];
+      } else if (p.extra && p.picked) p.cards = minus(p.cards, [p.picked]);
+      else p.picked = null;
     }
-    this.#go(mode === 'chill' && this.#finished() ? 'end' : 'result');
+    const over = this.#finished();
+    for (const p of players) {
+      const may = p.passed && !over;
+      p.offer = special === 'swap' && may ? p.offer ?? draw(RULES.offers, this.rng, p.hand) : null;
+      p.swap = p.offer ? p.swap : null;
+      if (p.swap) p.cards = exchange(p.cards, p.swap);
+      p.mayGift = special === 'gift' && may && p.cards.length > 1;
+      p.gift = p.mayGift ? p.gift : null;
+    }
+    for (const p of players) if (p.gift) this.#deliver(p);
+    this.#go(mode === 'chill' && over ? 'end' : 'result');
   }
 
   // ---- cosa vede ciascuno -----------------------------------------------
@@ -389,7 +537,7 @@ export class Game {
     const name = (pid) => this.player(pid)?.name ?? '';
     return {
       code: s.code, phase: s.phase, round: s.round, version: VERSION,
-      writeMs: s.writeMs, turnMs: s.turnMs, special: s.special, next: s.next,
+      writeMs: s.writeMs, turnMs: s.turnMs, special: s.special, next: s.next, rule: this.rule,
       topic: ['deal', 'count', 'lobby'].includes(s.phase) ? '' : s.topic,
       left: Math.max(0, s.deadline - now),
       mode: s.mode, adult: s.adult, wanted: s.wanted, places: s.places,
@@ -397,19 +545,32 @@ export class Game {
       contest: s.contest && { by: name(s.contest.by), author: name(this.#ballot()[0].by), opened: s.contest.by === id },
       players: s.players.map((p) => ({
         id: p.id, name: p.name, host: p.host, on: p.on, cards: p.cards.length,
-        done: s.phase === 'write' ? this.#answered(p) : s.phase === 'vote' ? this.#voted(p.id) : p.ready,
+        done: s.phase === 'write' ? this.#answered(p) : s.phase === 'vote' ? this.#voted(p.id)
+          : s.phase === 'guess' ? this.#guessed(p.id) : p.ready,
       })),
+      suspects: s.phase === 'guess'
+        ? s.players.filter((p) => p.answers.length && p.id !== id).map((p) => ({ id: p.id, name: p.name })) : [],
       me: me && {
         id, name: me.name, host: me.host, cards: me.cards, ready: me.ready,
-        answers: me.answers, limit: this.#limit(me), refused: me.refused, offer: me.offer, swap: me.swap,
-        votes: s.votes[id] ?? {},
+        answers: me.answers, limit: this.#limit(me), refused: me.refused,
+        votes: s.votes[id] ?? {}, guesses: s.guesses[id] ?? {},
+        offer: me.offer, swap: me.swap,
+        giftable: me.mayGift && !me.gift ? this.#giftable(me) : null,
+        gift: me.gift && { card: me.gift.card, to: name(me.gift.to) },
+        received: this.#received(me).map((q) => ({ card: q.gift.card, from: q.name })),
+        owes: !!this.#owes(me), picked: me.picked, bet: me.bet, nextBet: me.nextBet, drawn: me.passed ? null : me.drawn,
       },
-      entries: s.phase === 'vote'
-        ? this.#ballot().map((e) => ({ id: e.id, text: e.text, mine: e.by === id }))
-        : s.entries.map(({ by, ...e }) => ({ ...e, by: name(by), mine: by === id })),
+      entries: s.phase === 'vote' ? this.#ballot().map((e) => ({ id: e.id, text: e.text, mine: e.by === id }))
+        : s.phase === 'guess' ? this.#asked().map((e) => ({ id: e.id, text: e.text, mine: e.by === id }))
+        : s.entries.map(({ by, mates, ...e }) => ({
+          ...e, by: name(by), mine: by === id, bet: !!this.player(by)?.bet, ...(mates && { mates: mates.map(name) }),
+        })),
     };
   }
 }
 
-const blank = () => ({ ready: false, answers: [], refused: null, offer: null, swap: null });
-const exchange = (cards, { out, into }) => [...cards.filter((c) => c !== out), into].sort();
+const blank = () => ({
+  ready: false, answers: [], refused: null, passed: false,
+  offer: null, swap: null, mayGift: false, gift: null, extra: false, picked: null, bet: false, nextBet: false, drawn: null,
+});
+const exchange = (cards, { out, into }) => [...minus(cards, [out]), into].sort();
