@@ -13,7 +13,7 @@
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=15">
+  <link rel="stylesheet" href="css/style.css?v=16">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -83,18 +83,18 @@
         <ol>
           <li>Ognuno riceve cinque lettere.</li>
           <li>Esce un argomento. Rispondi in pochi secondi con una parola o una frase breve che inizia con una delle tue lettere.</li>
-          <li>Chi passa il turno scarta la carta. Gli altri se la riprendono.</li>
+          <li>Se la tua risposta passa, scarti la carta. Se non passa, te la riprendi.</li>
           <li>Vince chi finisce le carte.</li>
         </ol>
         <h3>Round speciali, uno ogni tre</h3>
         <p><strong>Vale doppio!</strong> Il 50% di tempo in più e due risposte a testa: puoi scartare due carte.</p>
-        <p><strong>Swap!</strong> Chi passa cambia una delle sue carte con una di tre lettere nuove.</p>
+        <p><strong>Swap!</strong> Se la tua risposta passa, puoi anche cambiare una carta: scegli tra tre lettere nuove.</p>
         <p><strong>Completa!</strong> Al posto dell’argomento c’è una frase con un buco da riempire.</p>
-        <p><strong>Regalo avvelenato!</strong> Chi passa regala una sua carta a chi vuole.</p>
-        <p><strong>Telepatia!</strong> Le lettere non contano: passa chi scrive la stessa risposta di un altro.</p>
-        <p><strong>Tutto o niente!</strong> Chi rischia scarta due carte se passa, ne pesca una se non passa.</p>
-        <p><strong>Al contrario!</strong> La tua lettera deve essere tra le ultime due della parola.</p>
-        <p><strong>Chi l’ha detto?</strong> Si indovina chi ha scritto cosa: chi passa senza farsi scoprire scarta un’altra carta.</p>
+        <p><strong>Regalo avvelenato!</strong> Se la tua risposta passa, puoi anche dare una tua carta a un altro giocatore.</p>
+        <p><strong>Telepatia!</strong> Le lettere non contano: scarta chi scrive la stessa risposta di un altro.</p>
+        <p><strong>Tutto o niente!</strong> Se rischi e la tua risposta passa, scarti due carte. Se non passa, ne peschi una.</p>
+        <p><strong>Al contrario!</strong> La tua lettera deve essere l’ultima o la penultima della parola.</p>
+        <p><strong>Chi l’ha detto?</strong> Si indovina chi ha scritto le risposte che passano: se nessuno ti riconosce, scarti un’altra carta.</p>
         <h3>Modalità chill</h3>
         <p>Si arriva sempre in fondo al tempo, poi si vota ogni risposta senza sapere di chi è. Passano le tre più votate. A pari voti passa la più veloce.</p>
         <h3>Modalità a tempo</h3>
@@ -206,12 +206,12 @@
   <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
   <script type="importmap">
     { "imports": {
-      "./js/relay.js": "./js/relay.js?v=15",
-      "./js/engine.js": "./js/engine.js?v=15",
-      "./js/net.js": "./js/net.js?v=15",
-      "./js/topics.js": "./js/topics.js?v=15"
+      "./js/relay.js": "./js/relay.js?v=16",
+      "./js/engine.js": "./js/engine.js?v=16",
+      "./js/net.js": "./js/net.js?v=16",
+      "./js/topics.js": "./js/topics.js?v=16"
     } }
   </script>
-  <script type="module" src="js/app.js?v=15"></script>
+  <script type="module" src="js/app.js?v=16"></script>
 </body>
 </html>

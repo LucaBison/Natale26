@@ -574,43 +574,43 @@ $('force').addEventListener('click', () => {
 const SPECIAL = {
   double: {
     name: 'Vale doppio!',
-    text: 'Il 50% di tempo in più per dare due risposte, con due lettere diverse. Se passano tutte e due, scarti due carte.',
+    text: 'Hai il 50% di tempo in più e puoi dare due risposte, con due lettere diverse. Scarti una carta per ogni risposta che passa.',
     short: 'Più tempo e due risposte.',
   },
   swap: {
     name: 'Swap!',
-    text: 'Se la tua risposta passa, cambi una delle carte che ti restano con una di tre lettere nuove.',
-    short: 'Chi passa cambia una carta.',
+    text: 'Se la tua risposta passa, scarti la carta e puoi cambiarne un’altra. Ti proponiamo tre lettere nuove, tu ne scegli una.',
+    short: 'Chi scarta può cambiare una carta.',
   },
   complete: {
     name: 'Completa!',
-    text: 'Esce una frase con un buco. Riempilo con una delle tue lettere.',
+    text: 'Al posto dell’argomento esce una frase con un buco. Scrivi solo quello che manca, iniziando con una delle tue lettere.',
     short: 'Riempi il buco nella frase.',
   },
   gift: {
     name: 'Regalo avvelenato!',
-    text: 'Se la tua risposta passa, oltre a scartare regali una tua carta a chi vuoi tu.',
-    short: 'Chi passa regala una carta.',
+    text: 'Se la tua risposta passa, ti liberi di due carte: una la scarti, l’altra la dai a un giocatore a tua scelta. Se te ne resta una sola, non puoi regalarla.',
+    short: 'Chi scarta può regalare una carta.',
   },
   telepathy: {
     name: 'Telepatia!',
-    text: 'Le lettere non contano. Scrivi quello che secondo te scriveranno gli altri: chi risponde come qualcun altro scarta una carta a scelta.',
-    short: 'Scrivi quello che scriveranno gli altri.',
+    text: 'Le tue lettere non contano: scrivi la risposta che secondo te daranno anche gli altri. Se almeno un altro scrive la stessa, scegli una carta e la scarti.',
+    short: 'Scrivi la stessa risposta degli altri.',
   },
   allin: {
     name: 'Tutto o niente!',
-    text: 'Decidi adesso, prima dell’argomento. Se rischi e passi scarti due carte. Se rischi e non passi ne peschi una.',
-    short: 'Chi rischia scarta due carte o ne pesca una.',
+    text: 'Scegli adesso, prima di vedere l’argomento. Se rischi e la tua risposta passa, scarti due carte invece di una. Se non passa, ne peschi una in più.',
+    short: 'Rischi? Due carte via, o una in più.',
   },
   reverse: {
     name: 'Al contrario!',
-    text: 'Conta la fine: una delle tue lettere deve essere tra le ultime due della parola. Con la T va bene gatto.',
-    short: 'La tua lettera va tra le ultime due.',
+    text: 'La tua lettera deve stare in fondo alla parola, non all’inizio: ultima o penultima. Per esempio, con la T va bene «gatto».',
+    short: 'La tua lettera: ultima o penultima.',
   },
   guess: {
     name: 'Chi l’ha detto?',
-    text: 'Prima dei risultati si indovina chi ha scritto le risposte passate. Se nessuno ti scopre, scarti un’altra carta.',
-    short: 'Chi passa senza farsi scoprire scarta di più.',
+    text: 'Prima dei risultati si indovina chi ha scritto le risposte che passano. Se una è tua e nessuno fa il tuo nome, scarti un’altra carta.',
+    short: 'Non farti riconoscere dagli altri.',
   },
 };
 
