@@ -37,8 +37,8 @@ button { cursor: pointer; touch-action: manipulation; }
 #table-title:focus { outline: none; }
 
 /* Scorre la schermata, non la pagina: così la barra del browser non va e viene spostando tutto. */
-html, body { height: 100%; overflow: hidden; }
-.screen { height: 100dvh; overflow-y: auto; }
+html, body { height: 100%; overflow: hidden; overflow: clip; }
+.screen { position: relative; height: 100dvh; overflow-y: auto; }
 .col { width: 100%; max-width: 34rem; margin-inline: auto; padding-inline: var(--pad); }
 .lead { font-size: 1.125rem; }
 
@@ -136,7 +136,7 @@ h1 {
 #style-note { line-height: 1.35; }
 .home-rules h3 { margin: 1.5rem 0 .35rem; }
 .home-rules p + p { margin-top: .6rem; }
-.tabs { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #fff; border-radius: .4rem; overflow: hidden; margin-bottom: .5rem; }
+.tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #fff; border-radius: .4rem; overflow: hidden; margin-bottom: .5rem; }
 .tabs input { position: absolute; opacity: 0; pointer-events: none; }
 .tabs label { display: grid; place-items: center; min-height: 3.25rem; padding: .3rem .5rem 0; text-align: center; cursor: pointer; }
 #enter .tabs label { font-weight: 800; }
