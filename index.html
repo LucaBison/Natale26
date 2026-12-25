@@ -13,7 +13,7 @@
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=20">
+  <link rel="stylesheet" href="css/style.css?v=21">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -40,13 +40,24 @@
           <input id="name" class="field" maxlength="14" autocomplete="nickname" autocapitalize="words" enterkeyhint="go">
           <div id="create-fields">
             <span id="style-label" class="label">Modalità</span>
-            <div class="tabs" role="radiogroup" aria-labelledby="style-label">
+            <div class="tabs three" role="radiogroup" aria-labelledby="style-label">
               <input type="radio" name="style" id="style-chill" value="chill" checked>
               <label for="style-chill">Chill</label>
               <input type="radio" name="style" id="style-race" value="race">
               <label for="style-race">A tempo</label>
+              <input type="radio" name="style" id="style-stakes" value="stakes">
+              <label for="style-stakes">Scommesse</label>
             </div>
             <p id="style-note"></p>
+            <div id="judge-field" hidden>
+              <span id="judge-label" class="label">Chi passa il turno</span>
+              <div class="tabs" role="radiogroup" aria-labelledby="judge-label">
+                <input type="radio" name="judge" id="judge-vote" value="chill" checked>
+                <label for="judge-vote">I più votati</label>
+                <input type="radio" name="judge" id="judge-race" value="race">
+                <label for="judge-race">I più veloci</label>
+              </div>
+            </div>
             <div id="places-field" hidden>
               <label for="places">Risposte che passano</label>
               <div class="row stepper">
@@ -100,6 +111,11 @@
         <p>Ogni lettera ha un punteggio, da 1 (facile) a 10 (la Q). A pari voti passa la lettera che vale di più. Se valgono uguale, passa la più veloce.</p>
         <h3>Modalità a tempo</h3>
         <p>Il turno si blocca appena arrivano le prime risposte, e passano quelle. Se una non ti convince la contesti: gli altri votano se vale.</p>
+        <h3>Modalità scommesse</h3>
+        <p>Ognuno entra con la quota che vuole. Una parte va nel palio, uguale per tutti, il resto serve per giocare. Il gioco tiene solo i conti: i soldi li regolate tra voi.</p>
+        <p>Prima di ogni turno puoi puntare su te stesso. Se la tua risposta passa, prendi dal palio quanto hai puntato. Se non passa, la puntata va nel palio. Chi finisce le carte vince tutto il palio.</p>
+        <p>Tra un turno e l’altro puoi cambiare tutte le tue lettere, per il 5% del palio. Mentre scrivi puoi comprare tre aiuti, ognuno per il 15%: <strong>Idea</strong> ti suggerisce una risposta, <strong>Tempo</strong> ti dà metà tempo in più, <strong>Jolly</strong> fa valere qualsiasi lettera. Quello che paghi va nel palio.</p>
+        <h3>Quanti giocatori</h3>
         <p>Si gioca da 2 a 12 persone, ognuno con il suo telefono. Almeno una risposta resta sempre fuori: in due ne passa una, in tre ne passano due.</p>
       </div>
     </section>
@@ -120,6 +136,13 @@
       <p id="lobby-time"></p>
     </div>
     <div class="bar"><div class="col">
+      <div id="entry-box" class="dial" hidden>
+        <p>Con quanto entri?</p>
+        <button type="button" data-dir="-1" aria-label="Quota più bassa">−</button>
+        <output id="entry" aria-live="polite"></output>
+        <button type="button" data-dir="1" aria-label="Quota più alta">+</button>
+        <p id="entry-note" class="dial-note"></p>
+      </div>
       <button id="start" class="btn btn-blue" type="button">Dai le carte</button>
       <p id="lobby-wait" class="bar-note"></p>
       <button class="link leave" type="button">Esci dalla stanza</button>
@@ -131,6 +154,10 @@
       <h2 id="table-title" tabindex="-1"></h2>
       <p id="table-sub" class="lead"></p>
       <div id="table-hand" class="hand"></div>
+      <section id="renew-box" hidden>
+        <button id="renew" class="btn btn-line" type="button"></button>
+        <p id="renew-note"></p>
+      </section>
       <section id="choice" class="note" hidden>
         <h3 id="choice-title"></h3>
         <div id="choice-rows"></div>
@@ -144,17 +171,27 @@
           <button id="bet-risk" class="chip" type="button">Rischio</button>
         </div>
       </section>
+      <section id="pot-rules" class="note" hidden>
+        <h3 id="pot-title"></h3>
+        <p>Prima di ogni turno puoi puntare su te stesso, qui sotto. Se la tua risposta passa, prendi dal palio quanto hai puntato. Se non passa, la puntata va nel palio. Chi finisce le carte vince tutto il palio.</p>
+      </section>
       <section id="table-words" hidden>
         <h3 id="table-topic"></h3>
         <ol id="words" class="words"></ol>
       </section>
       <section>
-        <h3>Carte rimaste</h3>
+        <h3 id="standings-title">Carte rimaste</h3>
         <ul id="standings" class="standings"></ul>
       </section>
       <button class="link leave" type="button">Esci dalla partita</button>
     </div>
     <div class="bar"><div class="col">
+      <div id="stake-box" class="dial" hidden>
+        <p id="stake-note"></p>
+        <button type="button" data-dir="-1" aria-label="Meno">−</button>
+        <output id="stake" aria-live="polite"></output>
+        <button type="button" data-dir="1" aria-label="Più">+</button>
+      </div>
       <button id="ready" class="btn btn-blue" type="button">Ci sono</button>
       <p id="table-wait" class="bar-note"></p>
     </div></div>
@@ -175,6 +212,7 @@
         <button id="send" class="btn btn-white" type="submit">Invia</button>
       </form>
       <p id="hint" class="hint"></p>
+      <div id="aids" hidden></div>
       <div id="play-hand" class="hand"></div>
       <button id="force" class="link" type="button" hidden>Inizia senza aspettare</button>
     </div>
@@ -209,12 +247,13 @@
   <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
   <script type="importmap">
     { "imports": {
-      "./js/relay.js": "./js/relay.js?v=20",
-      "./js/engine.js": "./js/engine.js?v=20",
-      "./js/net.js": "./js/net.js?v=20",
-      "./js/topics.js": "./js/topics.js?v=20"
+      "./js/relay.js": "./js/relay.js?v=21",
+      "./js/engine.js": "./js/engine.js?v=21",
+      "./js/net.js": "./js/net.js?v=21",
+      "./js/ideas.js": "./js/ideas.js?v=21",
+      "./js/topics.js": "./js/topics.js?v=21"
     } }
   </script>
-  <script type="module" src="js/app.js?v=20"></script>
+  <script type="module" src="js/app.js?v=21"></script>
 </body>
 </html>

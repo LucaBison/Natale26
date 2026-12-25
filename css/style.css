@@ -140,6 +140,9 @@ h1 {
 .tabs input { position: absolute; opacity: 0; pointer-events: none; }
 .tabs label { display: grid; place-items: center; min-height: 3.25rem; padding: .3rem .5rem 0; text-align: center; cursor: pointer; }
 #enter .tabs label { font-weight: 800; }
+.tabs.three { grid-template-columns: repeat(3, auto); }
+.tabs.three label { padding-inline: .4rem; white-space: nowrap; }
+#judge-field { display: grid; gap: .6rem; }
 .tabs input:checked + label { background: #fff; color: var(--blu); }
 .tabs input:focus-visible + label { outline: 3px solid var(--legno); outline-offset: -5px; }
 #go { margin-top: .5rem; }
@@ -227,6 +230,7 @@ h1 {
 .ended .words .lost .w, .ended .words .near .w { color: #fff; opacity: .7; }
 .ended .pips i { background: #fff; border-color: #fff; }
 .ended .pips i.no { background: none; border-color: #9fb0f5; }
+.standings small { display: block; font-size: .9375rem; font-weight: 600; }
 .ended .bar { background: var(--blu); border-color: #fff; }
 .ended .btn-blue { background: #fff; color: var(--blu); }
 
@@ -292,6 +296,24 @@ h1 {
 /* In attesa il campo è vuoto: al suo posto, sempre sopra la tastiera, c'è il comando di chi ospita. */
 .play[data-step='wait'] #word { border-color: transparent; }
 #force { position: absolute; top: calc(1.75rem + env(safe-area-inset-top) + var(--head)); min-height: 3.5rem; }
+
+/* ---- scommesse ---- */
+.dial { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: .35rem; align-items: center; margin-bottom: .75rem; }
+.dial p { font-weight: 700; line-height: 1.25; font-size: 1rem; }
+.dial output { min-width: 5.25rem; text-align: center; font-weight: 900; font-size: 1.375rem; padding-top: .2rem; }
+.dial button { width: 2.75rem; height: 2.75rem; padding: 0 0 .3rem; background: none; border: 2px solid currentColor; border-radius: .4rem; font-size: 1.75rem; font-weight: 900; line-height: 1; }
+.dial button:disabled { opacity: .35; }
+.dial .dial-note { grid-column: 1 / -1; font-weight: 500; }
+#table #renew-box { margin-block: 1.5rem; }
+#renew-note { margin-top: .5rem; font-size: 1rem; line-height: 1.35; }
+#renew-note:empty { display: none; }
+/* Con la tastiera aperta lo spazio è poco: gli aiuti ci stanno stringendo i margini. */
+.play.staked .col { gap: .5rem; padding-bottom: .5rem; }
+.play.staked #force { top: calc(1.5rem + env(safe-area-inset-top) + var(--head)); }
+#aids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+#aids button { min-height: 2.25rem; padding: .3rem .15rem .1rem; background: var(--legno); color: var(--inchiostro); border: 0; border-radius: .4rem; font-weight: 800; font-size: .875rem; font-stretch: 82%; line-height: 1.1; white-space: nowrap; }
+#aids button:disabled { background: none; color: inherit; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .5); }
+.play:not([data-step='write']) #aids { visibility: hidden; }
 
 /* ---- voto ---- */
 #vote-topic { font-size: clamp(1.75rem, 7.6vw, 2.5rem); font-stretch: 88%; margin-bottom: .75rem; }

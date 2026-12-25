@@ -1,4 +1,4 @@
-import { RULES, checkWord, clean, minus, placesFor, points, writeTime } from './engine.js';
+import { RULES, STAKES, checkPlay, clean, minus, placesFor, points, worth, writeTime } from './engine.js';
 import { GuestSession, HostSession, forgetRoom, savedRoom } from './net.js';
 import { qrcode } from '../vendor/qrcode.mjs';
 
@@ -16,6 +16,7 @@ let trade = {}; // scelte in corso: scambio, regalo, scarto
 let tradeKind = '';
 let hunches = {}; // risposta -> chi penso l'abbia scritta
 let refusals = 0;
+let chosen = null; // puntata o quota appena scelta, finché chi ospita non risponde
 let timeUp = -1; // turno in cui il tempo è scaduto
 let picks = {}; // risposta -> sì o no
 let topicAt = 0; // quando ho visto l'argomento
@@ -31,6 +32,9 @@ function h(tag, props = {}, ...children) {
 }
 const list = (names) =>
   names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' e ' + names.at(-1);
+/** Gli importi viaggiano in centesimi. */
+const euro = (cents) => `${(Math.abs(cents) / 100).toFixed(2).replace('.', ',')}\u00a0€`;
+const signed = (cents) => (cents < 0 ? '−' : '+') + euro(cents);
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function show(id) {
@@ -165,15 +169,19 @@ for (const r of $('enter').elements.mode) {
   r.addEventListener('change', () => { $('home-error').hidden = true; setMode(mode()); });
 }
 
-/** Le due modalità di gioco: chill o race. */
+/** Le modalità di gioco: chill, race o stakes. Con le scommesse si sceglie anche come si passa il turno. */
 const style = () => $('enter').elements.style.value;
+const judge = () => (style() === 'stakes' ? $('enter').elements.judge.value : style());
 function setStyle() {
-  $('places-field').hidden = style() !== 'race';
-  $('style-note').textContent = style() === 'race'
+  $('places-field').hidden = judge() !== 'race';
+  $('judge-field').hidden = style() !== 'stakes';
+  $('style-note').textContent = style() === 'stakes'
+    ? 'Entri con la quota che vuoi e a ogni turno punti su te stesso. Chi finisce le carte vince il palio. Il gioco tiene solo i conti.'
+    : style() === 'race'
     ? 'Il turno si blocca alle prime risposte. Se una non ti convince, la contesti e si vota.'
     : 'Si arriva in fondo al tempo, poi si vota ogni risposta. Passano le 3 più votate.';
 }
-for (const r of $('enter').elements.style) r.addEventListener('change', setStyle);
+for (const r of [...$('enter').elements.style, ...$('enter').elements.judge]) r.addEventListener('change', setStyle);
 for (const r of $('enter').elements.topics) r.addEventListener('change', () => { $('topics-note').hidden = !$('topics-18').checked; });
 setStyle();
 
@@ -219,10 +227,10 @@ $('enter').addEventListener('submit', (e) => {
     const writeMs = writeTime($('time').value);
     if (!writeMs) { fail('time'); $('time').focus(); return; }
     const wanted = Number($('places').value);
-    if (style() === 'race' && !(Number.isInteger(wanted) && wanted >= 1 && wanted <= RULES.maxPlaces)) { fail('places'); $('places').focus(); return; }
+    if (judge() === 'race' && !(Number.isInteger(wanted) && wanted >= 1 && wanted <= RULES.maxPlaces)) { fail('places'); $('places').focus(); return; }
     setHash('');
     busy(true, $('go'), 'Apro la stanza…');
-    host(name, { rules: { writeMs, mode: style(), wanted, adult: $('topics-18').checked } });
+    host(name, { rules: { writeMs, mode: judge(), stakes: style() === 'stakes', wanted, adult: $('topics-18').checked } });
   }
 });
 for (const b of document.querySelectorAll('[data-step-by]')) {
@@ -260,10 +268,13 @@ function render(v, back = false) {
   const now = `${v.round}/${v.phase}`;
   const fresh = first || now !== step;
   step = now;
+  if (fresh) chosen = null;
+  $('play').classList.toggle('staked', !!v.stakes);
   if (v.phase === 'lobby' || v.phase === 'deal') timeUp = -1; // partita nuova, i turni ripartono da uno
   if (first) remember.seat = { code: v.code, name: v.me.name, host: session.isHost };
 
   if (back) {
+    if (chosen != null && !fresh) session.act(['lobby', 'end'].includes(v.phase) ? 'enter' : 'stake', chosen);
     if (tapped === v.round && !v.me.ready) session.act('ready');
     if (v.phase === 'write' && !fresh) for (const a of outbox) if (!v.me.answers.some((x) => x.text === a.text)) session.act('word', a);
     if (v.phase === 'guess' && !fresh) for (const [id, who] of Object.entries(hunches)) session.act('guess', { id, who });
@@ -294,19 +305,98 @@ function lobby(fresh) {
   $('lobby-count').textContent = count(players.length, 'giocatore', 'giocatori');
   const time = `${view.writeMs / 1000} secondi per rispondere`;
   const places = placesFor(players.length, view.wanted);
+  const bets = view.stakes ? ' con scommesse' : '';
   $('lobby-time').textContent = view.mode === 'race'
-    ? `Modalità a tempo: ${places === 1 ? 'passa solo la prima risposta' : `passano le prime ${places} risposte`}, ${time}.`
-    : `Modalità chill: ${time}, poi si vota.`;
+    ? `Modalità a tempo${bets}: ${places === 1 ? 'passa solo la prima risposta' : `passano le prime ${places} risposte`}, ${time}.`
+    : `Modalità chill${bets}: ${time}, poi si vota.`;
   if (view.adult) $('lobby-time').textContent += ' Argomenti 18+, solo per adulti.';
   $('lobby-players').replaceChildren(
-    ...players.map((p) => h('li', { textContent: p.name, className: p.id === me.id ? 'me' : '' })),
+    ...players.map((p) => h('li', { textContent: p.name + (view.stakes ? ` ${euro(p.id === me.id ? chosen ?? p.entry : p.entry)}` : ''), className: p.id === me.id ? 'me' : '' })),
   );
+  $('entry-box').hidden = !view.stakes;
+  if (view.stakes) {
+    const mine = dial('entry', 'enter', me.entry, STAKES.minEntry, STAKES.maxEntry, entryStep, lobby);
+    $('entry-note').textContent = `${euro(view.ante)} nel palio, ${euro(Math.max(0, mine - view.ante))} per giocare.`;
+  }
   $('start').hidden = !me.host;
   $('start').disabled = missing > 0;
   $('lobby-wait').textContent = missing > 0
     ? `Per iniziare ${missing === 1 ? 'manca 1 giocatore' : `mancano ${missing} giocatori`}.`
     : me.host ? '' : `${players.find((p) => p.host).name} sta per dare le carte.`;
   show('lobby');
+}
+
+// ------------------------------------------------------------- scommesse
+
+const stakeStep = (max) => () => (max <= 300 ? 10 : max <= 1000 ? 50 : 100);
+const entryStep = (v) => (v < 500 ? 50 : v < 1000 ? 100 : 500);
+
+/** I tasti − e + con l'importo in mezzo. Restituisce la cifra mostrata. */
+function dial(id, kind, value, min, max, stepAt, redraw) {
+  const now = Math.min(max, Math.max(min, chosen ?? value));
+  $(id).textContent = euro(now);
+  for (const b of $(`${id}-box`).querySelectorAll('button')) {
+    const dir = Number(b.dataset.dir);
+    b.disabled = dir < 0 ? now <= min : now >= max;
+    b.onclick = () => {
+      const by = stepAt(dir < 0 ? now - 1 : now);
+      chosen = Math.min(max, Math.max(min, (dir < 0 ? Math.ceil(now / by) - 1 : Math.floor(now / by) + 1) * by));
+      session.act(kind, chosen);
+      redraw(false);
+    };
+  }
+  return now;
+}
+
+/** Sul tavolo: la puntata per il prossimo turno, le lettere da cambiare e, alla fine, la prossima quota. */
+function wagers(over, closing, ready) {
+  const { me, phase, pot, prices, stakes } = view;
+  const open = !!stakes && !closing && !ready;
+  $('stake-box').hidden = !open;
+  $('pot-rules').hidden = !open || phase !== 'deal';
+  $('renew-box').hidden = !open || over || me.owes;
+  if (!open) return 0;
+  if (over) {
+    dial('stake', 'enter', me.entry, STAKES.minEntry, STAKES.maxEntry, entryStep, table);
+    $('stake-note').textContent = 'La tua prossima quota';
+    return 0;
+  }
+  $('pot-title').textContent = `Il palio parte da ${euro(pot)}`;
+  const n = me.cards.length;
+  $('renew').textContent = `Cambia ${n === 1 ? 'lettera' : 'lettere'}: ${euro(prices.renew)}`;
+  $('renew').disabled = prices.renew > me.purse;
+  $('renew-note').textContent = prices.renew > me.purse ? 'Non hai abbastanza soldi.' : '';
+  const stake = dial('stake', 'stake', me.nextStake, 0, me.purse, stakeStep(me.purse), table);
+  $('stake-note').replaceChildren(`Palio ${euro(pot)}`, h('br'), me.purse ? `Hai ${euro(me.purse)}` : 'Hai finito i soldi');
+  return stake;
+}
+$('renew').addEventListener('click', () => session.act('buy', 'renew'));
+
+const AID = {
+  idea: ['Idea', 'Un’idea per rispondere'],
+  time: ['Tempo', 'Metà tempo in più'],
+  jolly: ['Jolly', 'Va bene qualsiasi lettera'],
+};
+/** Gli aiuti sotto il campo. Il tocco non deve togliere il fuoco al campo, o la tastiera si chiude. */
+function aids() {
+  const { me, stakes, prices, special, phase } = view;
+  $('aids').hidden = !stakes;
+  if (!stakes) return;
+  const spare = me.purse - me.stake;
+  $('aids').replaceChildren(...Object.entries(AID).map(([id, [name, label]]) => {
+    const got = me.aids[id];
+    const off = special === 'telepathy' && id !== 'time';
+    const b = h('button', { type: 'button', textContent: got ? (id === 'idea' ? 'Scrivila' : 'Attivo') : `${name} ${euro(prices.aid)}` });
+    b.disabled = phase !== 'write' || off || timeUp === view.round || (got ? id !== 'idea' : prices.aid > spare);
+    b.setAttribute('aria-label', got ? `${name}: ${b.textContent}` : `${label}, costa ${euro(prices.aid)}`);
+    b.addEventListener('pointerdown', (e) => e.preventDefault());
+    b.addEventListener('click', () => {
+      if (!got) return session.act('buy', id);
+      $('word').value = me.aids.idea;
+      typing();
+    });
+    return b;
+  }));
 }
 
 const tally = (e) => `${e.yes} sì, ${e.no} no`; // spazi che non vanno a capo
@@ -324,22 +414,22 @@ function row(e, top) {
   const race = style === 'race';
   const tele = special === 'telepathy';
   const rival = !tele && outrun(e, top);
-  const worth = (x) => points(x.letter, special);
-  const letter = [` la ${e.letter}`, scored() ? h('sub', { textContent: worth(e) }) : null];
+  const value = (x) => worth(x, special);
+  const letter = [` la ${e.letter}`, scored() && !e.jolly ? h('sub', { textContent: value(e) }) : null, e.jolly ? ' con il jolly' : null];
   const fate = tele ? [e.win ? ' scarta una carta' : ' tiene le sue carte']
     : e.bet ? (e.win ? [' rischia e scarta due carte'] : [' rischiava: riprende', ...letter, ' e pesca una carta'])
     : [e.win ? ' scarta' : ' riprende', ...letter];
   const why = e.contested ? (e.valid ? `. Contestata ma valida: ${tally(e)}` : `. Non vale: ${tally(e)}`)
-    : rival && worth(rival) > worth(e)
-      ? `. Pari voti con ${rival.by}, ma la ${rival.letter} vale ${worth(rival)} e la ${e.letter} ${worth(e)}`
+    : rival && value(rival) > value(e)
+      ? `. Pari voti con ${rival.by}, ma la ${rival.letter} vale ${value(rival)} e ${e.jolly ? 'il jolly' : `la ${e.letter}`} ${value(e)}`
     : rival ? `. Pari voti e punti con ${rival.by}, ma più tempo`
     : e.win && e.hidden ? '. Nessuno ha indovinato: via un’altra carta'
     : e.win && e.found ? `. ${e.found === 1 ? 'Ha indovinato una persona' : `Hanno indovinato in ${e.found}`}`
     : race && !tele && !e.win ? '. Posti finiti' : '';
-  const value = tele ? (e.win ? `Come ${list(e.mates)}` : 'Nessun altro') : race ? secs(e) : tally(e);
+  const verdict = tele ? (e.win ? `Come ${list(e.mates)}` : 'Nessun altro') : race ? secs(e) : tally(e);
   const li = h('li', { className: e.win ? 'win' : e.valid || tele ? 'near' : 'lost' },
     h('span', { className: 'w', textContent: e.text }),
-    h('span', { className: 'v', textContent: value }),
+    h('span', { className: 'v', textContent: verdict }),
     h('span', { className: 'by' }, e.by, ...fate, why));
   if (tele) return li;
   if (!race) li.append(h('span', { className: 't', textContent: secs(e) }));
@@ -381,13 +471,14 @@ function outcome() {
     return [
       champion && winners.length === 1 ? 'Hai vinto!'
         : winners.length === 1 ? `Vince ${winners[0].name}` : `Vincono ${list(winners.map((p) => p.name))}`,
-      champion ? `Carte finite in ${count(view.round, 'turno', 'turni')}.`
-        : `A te ${me.cards.length === 1 ? 'è rimasta 1 carta' : `sono rimaste ${me.cards.length} carte`}.`,
+      (champion ? `Carte finite in ${count(view.round, 'turno', 'turni')}.`
+        : `A te ${me.cards.length === 1 ? 'è rimasta 1 carta' : `sono rimaste ${me.cards.length} carte`}.`)
+      + (view.stakes ? ` ${jackpot(winners, me)}` : ''),
     ];
   }
   if (phase === 'deal') {
     return ['Le tue cinque lettere', 'Quando siete tutti pronti esce l’argomento. Rispondi con una parola o una frase breve che inizia con una di queste.'
-      + (scored() ? ` Il numero dice quanto è difficile la lettera: a pari voti passa quella che vale di più.${view.total ? ` Avete tutti ${view.total} punti.` : ''}` : '')];
+      + (scored() ? ` Il numero dice quanto è difficile la lettera: a pari voti passa quella che vale di più.${view.total ? ` Partite tutti con ${view.total} punti.` : ''}` : '')];
   }
 
   const left = !me.cards.length ? 'Se nessuno contesta, hai vinto.'
@@ -408,19 +499,24 @@ function outcome() {
     sub = left;
   } else {
     const rival = outrun(mine, top);
-    const worth = (x) => points(x.letter, special);
+    const value = (x) => worth(x, special);
     title = won.length ? `Hai scartato ${letters(won)}, ${letters(lost)} no`
       : lost.length > 1 ? `${letters(lost).replace('la', 'La')} tornano da te` : `La ${mine.letter} torna da te`;
     sub = race && !mine.valid ? (view.players.filter((p) => p.on).length < 3 ? 'Siete d’accordo: la risposta non vale.' : `Per gli altri la tua risposta non vale: ${tally(mine)}.`)
       : race ? `Tu ${secs(mine)}, ma l’ultimo posto è andato a ${top.at(-1).by} in ${secs(top.at(-1))}.`
-      : rival && worth(rival) > worth(mine)
-        ? `Stessi voti di ${rival.by}, ma la sua ${rival.letter} vale ${worth(rival)} e la tua ${mine.letter} ${worth(mine)}.`
+      : rival && value(rival) > value(mine)
+        ? `Stessi voti di ${rival.by}, ma la sua ${rival.letter} vale ${value(rival)} e ${mine.jolly ? 'il jolly' : `la tua ${mine.letter}`} ${value(mine)}.`
       : rival ? `Stessi voti e stessi punti di ${rival.by}, ma più tempo: tu ${secs(mine)}, ${rival.by} ${secs(rival)}.`
       : mine.valid ? `Valida, ma fuori dalle prime ${top.length}: ${tally(mine)}.`
       : mine.yes + mine.no ? `Non ha la maggioranza: ${tally(mine)}.` : 'Nessuno ha votato la tua risposta.';
   }
 
   const more = [];
+  if (me.stake) {
+    more.push(me.gain < 0 ? `La puntata di ${euro(me.stake)} va nel palio.`
+      : me.gain < me.stake ? `Vinci ${euro(me.gain)}: nel palio non c’era di più.` : `Vinci ${euro(me.gain)} dal palio.`);
+  }
+  if (me.refund) more.push(`La contestazione annulla il cambio di lettere: ti tornano ${euro(me.refund)}.`);
   const extra = me.owes ? 'scegli un’altra carta da scartare.' : me.picked ? `via anche la ${me.picked}.` : '';
   const asked = won.find((e) => e.asked);
   if (me.bet && won.length && extra) more.push(`Hai rischiato: ${extra}`);
@@ -435,6 +531,14 @@ function outcome() {
     more.push(`Se nessuno contesta, ${almost.length > 1 ? 'vincono' : 'vince'} ${list(almost)}.`);
   }
   return [title, [sub, ...more].join(' ')];
+}
+/** Come sono finiti i soldi, a partita chiusa. */
+function jackpot(winners, me) {
+  const all = winners.reduce((n, p) => n + p.prize, 0);
+  const net = me.purse - me.bought;
+  const won = winners.some((p) => p.id === me.id);
+  return `${won ? `Prendi ${winners.length > 1 ? `la tua parte del palio, ${euro(me.prize)}` : `il palio: ${euro(all)}`}`
+    : `Il palio di ${euro(all)} va a ${list(winners.map((p) => p.name))}`}. ${net ? `In tutto ${net > 0 ? 'vinci' : 'perdi'} ${euro(net)}.` : 'Tu finisci in pari.'}`;
 }
 const gifts = () => view.me.received.map((g) => `${g.from} ti ha regalato la ${g.card}.`);
 
@@ -451,9 +555,9 @@ function table(fresh) {
   if (fresh || key !== handKey) {
     handKey = key;
     $('table-hand').hidden = over && !me.cards.length;
-    const back = once(entries.filter((e) => e.mine && !e.win).map((e) => e.letter));
-    const got = once([me.swap?.into, me.drawn, ...me.received.map((g) => g.card)].filter(Boolean));
-    fillHand($('table-hand'), me.cards, (l) => (phase === 'deal' ? '' : got(l) ? 'new' : back(l) ? 'back' : ''), view.next);
+    const back = once(me.renewed ? [] : entries.filter((e) => e.mine && !e.win).map((e) => e.letter));
+    const got = once([...(me.renewed ?? []), me.swap?.into, me.drawn, ...me.received.map((g) => g.card)].filter(Boolean));
+    fillHand($('table-hand'), me.cards, (l) => (phase === 'deal' && !me.renewed ? '' : got(l) ? 'new' : back(l) ? 'back' : ''), view.next);
   }
   if (fresh) {
     $('table-words').hidden = !entries.length;
@@ -462,19 +566,22 @@ function table(fresh) {
   }
   $('standings').replaceChildren(...[...players].sort((a, b) => a.cards - b.cards).map((p) =>
     h('li', { className: p.on ? '' : 'off' },
-      h('span', { textContent: p.name + (p.on ? '' : ' (non collegato)') }),
+      h('span', {}, p.name + (p.on ? '' : ' (non collegato)'), money(p, over)),
       h('span', { className: 'pips', role: 'img', ariaLabel: count(p.cards, 'carta', 'carte') },
         ...Array.from({ length: Math.max(RULES.cards, p.cards) }, (_, i) => h('i', { className: i < p.cards ? '' : 'no' }))))));
+
+  $('standings-title').textContent = view.stakes ? 'Carte e soldi' : 'Carte rimaste';
 
   choiceBox(fresh);
   announce();
   const closing = lastCall();
   const ready = me.ready || tapped === view.round;
+  const stake = wagers(over, closing, ready && !over);
   const missing = players.filter((p) => p.on && !p.done && p.id !== me.id).map((p) => p.name);
   const enough = players.filter((p) => p.on).length >= RULES.minPlayers;
   $('ready').hidden = over && !me.host;
   $('ready').textContent = over ? 'Gioca ancora'
-    : !closing ? 'Ci sono'
+    : !closing ? (stake ? `Ci sono, punto ${euro(stake)}` : view.stakes && me.purse ? 'Ci sono, senza puntare' : 'Ci sono')
     : !ready ? 'Conferma il risultato' : me.host ? 'Chiudi senza aspettare' : 'Confermato';
   $('ready').disabled = over ? !enough : me.owes || (closing && ready && !me.host);
   $('table-wait').textContent = over
@@ -502,6 +609,13 @@ $('ready').addEventListener('click', () => {
   $('word').focus({ preventScroll: true });
   session.act('ready');
 });
+
+/** I soldi di un giocatore: quanto ha e com'è andato il turno, o tutta la partita alla fine. */
+function money(p, over) {
+  if (!view.stakes) return null;
+  const diff = over ? p.purse - p.bought : p.gain;
+  return h('small', { textContent: `${euro(p.purse)}${diff ? ` (${signed(diff)})` : ''}` });
+}
 
 /** A tempo, quando qualcuno finisce le carte: prima di chiudere si può ancora contestare. */
 function lastCall() {
@@ -585,13 +699,15 @@ function waiting() {
     : missing.length > 3 ? `Mancano ${missing.length} giocatori` : `Aspettiamo ${list(missing)}`;
   $('seconds').textContent = '';
   const next = SPECIAL[view.next];
-  $('special').textContent = next?.name ?? '';
+  const stake = view.stakes ? chosen ?? me.nextStake : 0;
+  $('special').textContent = [next?.name, stake ? `Puntata: ${euro(stake)}` : ''].filter(Boolean).join(' ');
   const risk = view.next === 'allin' && (me.nextBet ? 'Rischi: due carte via, o una in più.' : 'Giochi sul sicuro.');
   $('hint').textContent = gifts().join(' ') || risk || next?.short || 'Si parte quando ci siete tutti.';
   const got = once(me.received.map((g) => g.card));
   fillHand($('play-hand'), me.cards, (l) => (got(l) ? 'new' : ''), view.next);
   $('force').hidden = !me.host || !missing.length;
   $('fill').style.transform = '';
+  aids();
   show('play');
   sizeTopic();
 }
@@ -666,7 +782,8 @@ function write(fresh) {
   }
   refusals = n;
   $('force').hidden = true;
-  $('special').textContent = me.bet ? `${label} Rischi` : label;
+  $('special').textContent = [me.bet ? `${label} Rischi` : label, me.stake ? `Puntata: ${euro(me.stake)}` : ''].filter(Boolean).join(' ');
+  aids();
   if (fresh) {
     $('word').value = '';
     fillHand($('play-hand'), me.cards, undefined, special);
@@ -688,7 +805,7 @@ function write(fresh) {
     lift('');
     const on = players.filter((p) => p.on);
     const what = all.length > 1 ? 'Inviate tutte e due' : `Inviata in ${secs(all[0])}`;
-    $('hint').textContent = `${what}. ${view.mode === 'race' && special !== 'telepathy' ? freePlaces() : `Finito: ${on.filter((p) => p.done).length} su ${on.length}.`}`;
+    $('hint').textContent = `${what}. ${view.mode === 'race' && special !== 'telepathy' ? freePlaces() : view.longer.length ? `${list(view.longer)} ha${view.longer.length > 1 ? 'nno' : ''} comprato tempo.` : `Finito: ${on.filter((p) => p.done).length} su ${on.length}.`}`;
   } else typing();
 }
 
@@ -707,13 +824,15 @@ function typing() {
   if (!view || view.phase !== 'write' || done()) return;
   if (timeUp === view.round) { $('hint').textContent = 'Tempo scaduto.'; return; }
   const { me, special, mode: style } = view;
-  const c = checkWord($('word').value, spare(), view.rule);
+  const c = checkPlay($('word').value, spare(), view.rule, me.aids.jolly);
   const first = given()[0];
   lift(c.why === 'letter' ? '' : c.letter);
   const mine = spare().join(', ').replace(/, ([A-Z])$/, ' o $1');
   $('hint').textContent = c.why === 'letter' && view.rule === 'end' ? `Finisce con ${c.letters.join('')}: serve ${mine} tra le ultime due.`
     : c.why === 'letter' ? (me.cards.includes(c.letter) ? `La ${c.letter} l’hai già usata.` : `Non hai la ${c.letter}.`) + ` Inizia con ${mine}.`
     : c.why === 'empty' && me.refused ? `«${me.refused.word}» c’è già. Cambia risposta.`
+    : c.why === 'empty' && me.aids.idea ? `Idea: ${me.aids.idea}`
+    : c.why === 'empty' && me.aids.jolly ? 'Jolly: va bene qualsiasi lettera.'
     : c.why === 'empty' && first ? `Inviata «${first.text}» in ${secs(first)}. Puoi darne un’altra.`
     : c.why === 'empty' ? ({
       complete: 'Riempi il buco con una delle tue lettere.',
@@ -735,9 +854,9 @@ $('word').addEventListener('input', () => {
 
 function submit() {
   if (view?.phase !== 'write' || done() || timeUp === view.round) return;
-  const c = checkWord($('word').value, spare(), view.rule);
+  const c = checkPlay($('word').value, spare(), view.rule, view.me.aids.jolly);
   if (!c.ok) return typing();
-  const answer = { text: c.word, letter: c.letter, ms: Math.min(view.turnMs, Math.round(performance.now() - topicAt)) };
+  const answer = { text: c.word, letter: c.letter, ms: Math.min(view.turnMs + view.me.bonus, Math.round(performance.now() - topicAt)) };
   outbox.push(answer);
   $('word').value = '';
   session.act('word', answer);
@@ -850,7 +969,7 @@ function clock() {
     $('seconds').textContent = '';
     $('fill').style.transform = 'scaleY(0)';
   } else if (view.phase === 'write') {
-    const total = view.turnMs;
+    const total = view.turnMs + view.me.bonus;
     const part = 1 - (still.matches ? Math.ceil(left / 1000) * 1000 : left) / total;
     $('fill').style.transform = `scaleY(${Math.min(1, Math.max(0, part))})`;
     $('seconds').textContent = Math.min(total / 1000, +s);
@@ -858,6 +977,7 @@ function clock() {
       if (view.mode !== 'race') submit(); // chi stava ancora scrivendo manda quello che c'è
       timeUp = view.round;
       if (!done()) typing();
+      aids();
     }
   }
 }

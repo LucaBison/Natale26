@@ -21,6 +21,19 @@ export const RULES = {
   maxName: 14,
 };
 
+/** Modalità scommesse: importi in centesimi. Il gioco tiene i conti, non muove soldi. */
+export const STAKES = {
+  entry: 200, minEntry: 100, maxEntry: 2000, // con quanto si entra
+  ante: .25, // parte della quota più bassa che ognuno mette nel palio
+  renew: .05, // cambiare le lettere, in proporzione al palio
+  aid: .15, // un aiuto
+  time: .5, // «Tempo»: quanto si allunga il turno di chi lo compra
+  coin: 5, // si arrotonda ai 5 centesimi
+};
+const coins = (cents) => Math.max(STAKES.coin, Math.round(cents / STAKES.coin) * STAKES.coin);
+/** Gli aiuti che si comprano mentre si scrive. */
+export const AIDS = ['idea', 'time', 'jolly'];
+
 // Peso di ogni iniziale: circa quante parole italiane comuni cominciano così.
 const LETTERS = {
   A: 9, B: 7, C: 11, D: 7, E: 5, F: 8, G: 7, I: 6, L: 7, M: 9, N: 5,
@@ -39,6 +52,8 @@ const POINTS = {
 /** In «Al contrario!» le vocali con cui finiscono quasi tutte le parole valgono il minimo. */
 export const points = (letter, special = '') =>
   special === 'reverse' && 'AEIO'.includes(letter) ? 1 : POINTS[letter] ?? 0;
+/** Quanto vale una risposta a pari voti. Con il jolly la lettera non è tua, quindi niente punti. */
+export const worth = (e, special) => (e.jolly ? 0 : points(e.letter, special));
 const total = (hand) => hand.reduce((sum, l) => sum + points(l), 0);
 
 export const clean = (text, max) =>
@@ -69,6 +84,15 @@ export function checkWord(text, cards, rule = 'start') {
   if (rule !== 'free' && !letter) return { ok: false, letter: letters.at(-1), letters, why: 'letter' };
   if (all.length < 2) return { ok: false, letter, letters, why: 'short' };
   return { ok: true, letter, letters, word };
+}
+
+/** Come checkWord, ma con il jolly va bene ogni lettera e si gioca la carta più difficile. */
+export function checkPlay(text, cards, rule, jolly = false) {
+  const c = checkWord(text, cards, rule);
+  if (!jolly || c.why !== 'letter' || !cards.length) return c;
+  const free = checkWord(text, cards, 'free');
+  const [letter] = [...cards].sort((a, b) => points(b) - points(a) || LETTERS[a] - LETTERS[b]);
+  return free.ok ? { ...free, letter, jolly: true } : free;
 }
 
 /** `cards` senza `letters`, una copia alla volta: con i regali si possono avere doppioni. */
@@ -151,26 +175,26 @@ export const MODES = ['chill', 'race'];
 export const SPECIALS = ['double', 'swap', 'complete', 'gift', 'telepathy', 'allin', 'reverse', 'guess'];
 
 /** Cambia quando stanze salvate o pagine vecchie non sono più compatibili con le regole nuove. */
-export const VERSION = 11;
+export const VERSION = 12;
 
 const fresh = () => ({
-  topic: '', deadline: 0, entries: [], votes: {}, guesses: {}, contest: null, places: 0, from: 0, closeAt: 0,
+  topic: '', deadline: 0, entries: [], votes: {}, guesses: {}, contest: null, places: 0, from: 0, closeAt: 0, base: 0,
   special: '', next: '',
 });
 const decks = () => ({ bag: [], deck: [], gapDeck: [], teleDeck: [] });
 
 export class Game {
-  constructor({ code, topics, gaps = [], tele = [], writeMs = RULES.writeMs, mode = 'chill', wanted = RULES.places, adult = false, rng = Math.random, state = null }) {
+  constructor({ code, topics, gaps = [], tele = [], writeMs = RULES.writeMs, mode = 'chill', wanted = RULES.places, adult = false, stakes = false, idea = () => '', rng = Math.random, state = null }) {
     this.rng = rng;
-    Object.assign(this, { topics, gaps, tele });
+    Object.assign(this, { topics, gaps, tele, idea });
     this.s = state ?? {
-      code, writeMs, turnMs: writeMs, mode, wanted, adult, phase: 'lobby', round: 0,
-      players: [], seat: 0, total: 0, version: VERSION, ...fresh(), ...decks(),
+      code, writeMs, turnMs: writeMs, mode, wanted, adult, stakes, phase: 'lobby', round: 0,
+      players: [], seat: 0, total: 0, version: VERSION, pot: 0, bank: 0, ante: 0, ideas: [], ...fresh(), ...decks(),
     };
     if (this.s.version !== VERSION) { // stanza salvata da una versione precedente del gioco
-      const { phase, players, writeMs: ms = RULES.writeMs, mode: m = 'chill', wanted: w = RULES.places, adult: a = false } = this.s;
+      const { phase, players, writeMs: ms = RULES.writeMs, mode: m = 'chill', wanted: w = RULES.places, adult: a = false, stakes: k = false, pot = 0 } = this.s;
       Object.assign(this.s, fresh(), decks(), {
-        version: VERSION, total: 0, writeMs: ms, turnMs: ms, mode: m, wanted: w, adult: a, phase: phase === 'lobby' ? 'lobby' : 'deal',
+        version: VERSION, total: 0, stakes: k, pot, bank: pot, base: pot, ideas: [], writeMs: ms, turnMs: ms, mode: m, wanted: w, adult: a, phase: phase === 'lobby' ? 'lobby' : 'deal',
       });
       for (const p of players) Object.assign(p, blank());
     }
@@ -195,8 +219,11 @@ export class Game {
     }
     if (!p) {
       if (this.s.players.length >= RULES.maxPlayers) return { error: 'full' };
-      p = { id: 'p' + ++this.s.seat, secret, name, host, cards: [], ...blank() };
-      if (!['lobby', 'end'].includes(this.s.phase)) p.cards = dealEven(1, this.rng, this.s.total).hands[0];
+      p = { id: 'p' + ++this.s.seat, secret, name, host, cards: [], entry: STAKES.entry, bought: 0, purse: 0, had: 0, ...blank() };
+      if (!['lobby', 'end'].includes(this.s.phase)) {
+        p.cards = dealEven(1, this.rng, this.s.total).hands[0];
+        if (this.s.stakes) this.#payIn(p);
+      }
       this.s.players.push(p);
     }
     p.on = true;
@@ -227,8 +254,107 @@ export class Game {
     this.s.players = this.on;
     const even = dealEven(this.s.players.length, this.rng);
     this.s.players.forEach((p, i) => Object.assign(p, blank(), { cards: even.hands[i] }));
-    Object.assign(this.s, fresh(), { phase: 'deal', round: 0, total: even.total });
+    Object.assign(this.s, fresh(), { phase: 'deal', round: 0, total: even.total, pot: 0, bank: 0, ante: this.#ante(), ideas: [] });
+    if (this.s.stakes) for (const p of this.s.players) this.#payIn(p);
     return (this.dirty = true);
+  }
+
+  // ---- scommesse --------------------------------------------------------
+
+  /** Quanto mette ognuno nel palio: uguale per tutti, in base alla quota più bassa. */
+  #ante() { return this.on.length ? coins(Math.min(...this.on.map((p) => p.entry)) * STAKES.ante) : 0; }
+
+  #payIn(p) {
+    p.entry = Math.max(p.entry, this.s.ante);
+    p.bought = p.entry;
+    p.purse = p.had = p.entry - this.s.ante;
+    this.s.pot += this.s.ante;
+    this.s.bank += this.s.ante;
+    this.s.base = this.s.pot;
+  }
+
+  /** Con quanto si entra: si sceglie nella stanza, o a fine partita per la prossima. */
+  enter(id, cents) {
+    const p = this.player(id);
+    if (!p || !this.s.stakes || !['lobby', 'end'].includes(this.s.phase) || !Number.isFinite(cents)) return false;
+    p.entry = Math.min(STAKES.maxEntry, Math.max(STAKES.minEntry, coins(cents)));
+    return (this.dirty = true);
+  }
+
+  /** Quanto punto sul mio prossimo turno. */
+  stake(id, cents) {
+    const p = this.player(id);
+    if (!p || !this.s.stakes || p.ready || !['deal', 'result'].includes(this.s.phase) || !Number.isFinite(cents)) return false;
+    p.nextStake = Math.min(p.purse, Math.max(0, Math.round(cents)));
+    return (this.dirty = true);
+  }
+
+  /** I prezzi seguono il palio che c'era all'inizio della fase, così non cambiano mentre si compra. */
+  price(what) { return this.s.stakes ? coins(this.s.base * (what === 'renew' ? STAKES.renew : STAKES.aid)) : 0; }
+
+  /** Quello che si paga va nel palio. */
+  buy(id, what, now) {
+    const p = this.player(id);
+    const { phase, special, stakes } = this.s;
+    if (!p?.on || !stakes) return false;
+    const cost = this.price(what);
+    if (what === 'renew') {
+      if (!['deal', 'result'].includes(phase) || p.ready || this.#owes(p) || this.#finished() || cost > p.purse) return false;
+      p.renewed = p.cards = draw(p.cards.length, this.rng, [...p.cards, ...(p.offer ?? [])]);
+      p.spent += cost; // una contestazione può ancora riportare indietro il turno, e allora si rimborsa
+    } else {
+      if (!AIDS.includes(what) || p.aids[what] || cost > p.purse - p.stake) return false;
+      if (phase !== 'write' || this.#answered(p) || now > this.s.deadline + p.bonus) return false;
+      if (special === 'telepathy' && what !== 'time') return false;
+      const hand = minus(p.cards, p.answers.map((a) => a.letter));
+      if (what === 'idea') {
+        const text = this.idea(this.s.topic, hand, this.rule, [...this.s.ideas, ...this.#answers().map((a) => a.text)], this.rng);
+        if (!text) return false;
+        this.s.ideas.push(text);
+        p.aids.idea = text;
+      } else p.aids[what] = true;
+      if (what === 'time') p.bonus = Math.ceil((this.s.turnMs * STAKES.time) / 1000) * 1000;
+      p.had -= cost;
+      this.s.bank += cost;
+    }
+    p.purse -= cost;
+    this.s.pot += cost;
+    p.nextStake = Math.min(p.nextStake, p.purse);
+    return (this.dirty = true);
+  }
+
+  /** Chi passa prende dal palio quanto ha puntato, o la sua parte se non basta. Chi non passa ce lo mette. */
+  #wagers() {
+    if (!this.s.stakes) return;
+    const { players } = this.s;
+    const sum = (ps) => ps.reduce((n, p) => n + p.stake, 0);
+    const due = sum(players.filter((p) => p.passed));
+    const pot = this.s.bank + sum(players.filter((p) => !p.passed));
+    let left = this.s.bank;
+    for (const p of players) {
+      p.gain = !p.stake ? 0 : !p.passed ? -p.stake : due > pot ? Math.floor((p.stake * pot) / due) : p.stake;
+      left -= p.gain;
+      p.purse = p.had + p.gain;
+      p.nextStake = 0;
+      p.refund = p.spent; // si arriva qui dopo un acquisto solo con una contestazione
+      p.spent = 0;
+      p.renewed = null;
+    }
+    this.s.pot = this.s.base = left;
+  }
+
+  /** Chi ha finito le carte prende tutto il palio. */
+  #end() {
+    const winners = this.s.players.filter((p) => !p.cards.length);
+    if (this.s.stakes && winners.length) {
+      const each = Math.floor(this.s.pot / winners.length);
+      winners.forEach((p, i) => {
+        p.prize = each + (i ? 0 : this.s.pot - each * winners.length);
+        p.purse += p.prize;
+      });
+      this.s.pot = 0;
+    }
+    this.#go('end');
   }
 
   ready(id) {
@@ -254,8 +380,8 @@ export class Game {
    */
   word(id, text, now, ms = NaN) {
     const p = this.player(id);
-    if (!p || this.s.phase !== 'write' || this.#answered(p)) return false;
-    const c = checkWord(text, minus(p.cards, p.answers.map((a) => a.letter)), this.rule);
+    if (!p || this.s.phase !== 'write' || this.#answered(p) || now > this.s.deadline + p.bonus + RULES.graceMs) return false;
+    const c = checkPlay(text, minus(p.cards, p.answers.map((a) => a.letter)), this.rule, p.aids.jolly);
     if (!c.ok) return false;
     const before = this.#answers();
     if (this.s.special !== 'telepathy' && before.some((a) => same(a.text, c.word))) {
@@ -264,7 +390,7 @@ export class Game {
     }
     const arrived = now - this.s.from;
     const took = Math.max(0, arrived - RULES.lagMs, Math.min(arrived, Number.isFinite(ms) ? ms : arrived));
-    p.answers.push({ text: c.word, letter: c.letter, ms: Math.min(took, this.s.turnMs), nth: before.length });
+    p.answers.push({ text: c.word, letter: c.letter, jolly: !!c.jolly, ms: Math.min(took, this.s.turnMs + p.bonus), nth: before.length });
     // A tempo si chiude ai primi posti; per la telepatia invece bisogna aspettare tutti.
     if (this.s.mode === 'race' && this.s.special !== 'telepathy' && before.length + 1 >= this.s.places) {
       this.s.closeAt ||= now + RULES.settleMs;
@@ -390,7 +516,8 @@ export class Game {
     } else if (phase === 'write') {
       const full = this.s.mode === 'race'
         && ((this.s.closeAt && now >= this.s.closeAt) || on.every((p) => this.#answered(p)));
-      if (full || now >= deadline + RULES.graceMs) this.#closeWrite();
+      const bonus = Math.max(0, ...on.filter((p) => !this.#answered(p)).map((p) => p.bonus)); // si aspetta chi ha comprato tempo
+      if (full || now >= deadline + bonus + RULES.graceMs) this.#closeWrite();
     } else if (phase === 'vote') {
       if (this.#settled(now, on.every((p) => this.#voted(p.id)))) this.#closeVote();
     } else if (phase === 'guess') {
@@ -407,7 +534,7 @@ export class Game {
 
   /** A tempo si vince solo adesso: fino a qui una risposta si può ancora contestare. */
   #proceed(now) {
-    if (this.s.phase === 'result' && this.#finished()) return this.#go('end');
+    if (this.s.phase === 'result' && this.#finished()) return this.#end();
     // Chi è andato via senza scegliere scarta la lettera più rara.
     for (const p of this.s.players.filter((q) => this.#owes(q))) {
       this.drop(p.id, [...p.cards].sort((a, b) => LETTERS[a] - LETTERS[b])[0]);
@@ -424,10 +551,10 @@ export class Game {
   }
 
   #count(now) {
-    const { next, writeMs } = this.s;
+    const { next, writeMs, pot } = this.s;
     const round = this.s.round + 1;
     Object.assign(this.s, fresh(), {
-      round,
+      round, bank: pot, base: pot,
       special: next,
       next: (round + 1) % RULES.specialEvery === 0 ? this.#drawSpecial() : '',
       topic: next === 'complete' ? this.#drawFrom('gapDeck', this.gaps)
@@ -436,7 +563,9 @@ export class Game {
       turnMs: next === 'double' ? Math.ceil((writeMs * RULES.doubleTime) / 1000) * 1000 : writeMs,
       places: placesFor(this.on.length, this.s.wanted),
     });
-    for (const p of this.s.players) Object.assign(p, blank(), { bet: next === 'allin' && p.nextBet });
+    for (const p of this.s.players) Object.assign(p, blank(), {
+      bet: next === 'allin' && p.nextBet, had: p.purse, stake: p.on ? Math.min(p.nextStake, p.purse) : 0,
+    });
     if (next === 'double') { // il doppio dei posti, ma una risposta può sempre restare fuori
       const total = this.on.reduce((n, p) => n + this.#limit(p), 0);
       this.s.places = Math.min(this.s.places * 2, Math.max(1, total - 1));
@@ -498,7 +627,7 @@ export class Game {
     const { entries, places, mode, special } = this.s;
     const faster = (a, b) => a.ms - b.ms || a.nth - b.nth;
     if (mode === 'race') entries.sort(faster);
-    else entries.sort((a, b) => b.valid - a.valid || b.yes - a.yes || a.no - b.no || points(b.letter, special) - points(a.letter, special) || faster(a, b));
+    else entries.sort((a, b) => b.valid - a.valid || b.yes - a.yes || a.no - b.no || worth(b, special) - worth(a, special) || faster(a, b));
     let free = places;
     for (const e of entries) e.win = e.valid && free-- > 0;
   }
@@ -554,6 +683,7 @@ export class Game {
       } else if (p.extra && p.picked) p.cards = minus(p.cards, [p.picked]);
       else p.picked = null;
     }
+    this.#wagers();
     const over = this.#finished();
     for (const p of players) {
       const may = p.passed && !over;
@@ -564,7 +694,8 @@ export class Game {
       p.gift = p.mayGift ? p.gift : null;
     }
     for (const p of players) if (p.gift) this.#deliver(p);
-    this.#go(mode === 'chill' && over ? 'end' : 'result');
+    if (mode === 'chill' && over) this.#end();
+    else this.#go('result');
   }
 
   // ---- cosa vede ciascuno -----------------------------------------------
@@ -577,7 +708,10 @@ export class Game {
       code: s.code, phase: s.phase, round: s.round, version: VERSION, total: s.total,
       writeMs: s.writeMs, turnMs: s.turnMs, special: s.special, next: s.next, rule: this.rule,
       topic: ['deal', 'count', 'lobby'].includes(s.phase) ? '' : s.topic,
-      left: Math.max(0, s.deadline - now),
+      left: Math.max(0, s.deadline + (me?.bonus ?? 0) - now),
+      stakes: s.stakes, pot: s.pot, ante: s.phase === 'lobby' ? this.#ante() : s.ante,
+      prices: s.stakes && { renew: this.price('renew'), aid: this.price('aid') },
+      longer: s.phase === 'write' ? s.players.filter((p) => p.bonus && !this.#answered(p) && p.id !== id).map((p) => p.name) : [],
       mode: s.mode, adult: s.adult, wanted: s.wanted, places: s.places,
       free: Math.max(0, s.places - this.#answers().length),
       contest: s.contest && { by: name(s.contest.by), author: name(this.#ballot()[0].by), opened: s.contest.by === id },
@@ -585,6 +719,7 @@ export class Game {
         id: p.id, name: p.name, host: p.host, on: p.on, cards: p.cards.length,
         done: s.phase === 'write' ? this.#answered(p) : s.phase === 'vote' ? this.#voted(p.id)
           : s.phase === 'guess' ? this.#guessed(p.id) : p.ready,
+        ...(s.stakes && { entry: p.entry, bought: p.bought, purse: p.purse, gain: p.gain, prize: p.prize }),
       })),
       suspects: s.phase === 'guess'
         ? s.players.filter((p) => p.answers.length && p.id !== id).map((p) => ({ id: p.id, name: p.name })) : [],
@@ -597,6 +732,9 @@ export class Game {
         gift: me.gift && { card: me.gift.card, to: name(me.gift.to) },
         received: this.#received(me).map((q) => ({ card: q.gift.card, from: q.name })),
         owes: !!this.#owes(me), picked: me.picked, bet: me.bet, nextBet: me.nextBet, drawn: me.passed ? null : me.drawn,
+        ...(s.stakes && { entry: me.entry, bought: me.bought, purse: me.purse, stake: me.stake, nextStake: me.nextStake,
+          gain: me.gain, prize: me.prize, refund: me.refund, renewed: me.renewed }),
+        aids: me.aids, bonus: me.bonus,
       },
       entries: s.phase === 'vote' ? this.#ballot().map((e) => ({ id: e.id, text: e.text, mine: e.by === id, open: this.#mayVote(id, e) }))
         : s.phase === 'guess' ? this.#asked().map((e) => ({ id: e.id, text: e.text, mine: e.by === id }))
@@ -610,5 +748,6 @@ export class Game {
 const blank = () => ({
   ready: false, answers: [], refused: null, passed: false,
   offer: null, swap: null, mayGift: false, gift: null, extra: false, picked: null, bet: false, nextBet: false, drawn: null,
+  stake: 0, nextStake: 0, gain: 0, prize: 0, spent: 0, refund: 0, renewed: null, aids: {}, bonus: 0,
 });
 const exchange = (cards, { out, into }) => [...minus(cards, [out]), into].sort();

@@ -2,6 +2,7 @@
 // con WebRTC (PeerJS). Il server pubblico di PeerJS serve solo a farli incontrare.
 // Chi non riesce a collegarsi così passa dal collegamento di riserva (relay.js).
 import { Game, VERSION } from './engine.js';
+import { idea } from './ideas.js';
 import { GAPS, GAPS_18, TELE, TELE_18, TOPICS, TOPICS_18 } from './topics.js';
 import { BROKERS, dial, listen } from './relay.js';
 
@@ -65,7 +66,7 @@ export class HostSession extends Session {
     this.tries = 0;
     const adult = saved ? saved.state.adult : rules.adult;
     const decks = adult ? { topics: TOPICS_18, gaps: GAPS_18, tele: TELE_18 } : { topics: TOPICS, gaps: GAPS, tele: TELE };
-    this.game = new Game({ code: this.code, ...decks, ...rules, state: saved?.state ?? null });
+    this.game = new Game({ code: this.code, ...decks, ...rules, idea, state: saved?.state ?? null });
     if (saved) {
       // Gli altri rientrano da soli entro pochi secondi.
       for (const p of this.game.s.players) p.seen = Date.now() + 6_000;
@@ -178,6 +179,9 @@ export class HostSession extends Session {
     else if (m?.t === 'gift') this.game.gift(id, m.v?.card, m.v?.to);
     else if (m?.t === 'drop') this.game.drop(id, m.v?.card);
     else if (m?.t === 'bet') this.game.bet(id, m.v);
+    else if (m?.t === 'enter') this.game.enter(id, m.v);
+    else if (m?.t === 'stake') this.game.stake(id, m.v);
+    else if (m?.t === 'buy') this.game.buy(id, m.v, now);
     else if (m?.t === 'guess') this.game.guess(id, m.v?.id, m.v?.who);
     else if (m?.t === 'vote') this.game.vote(id, m.v?.id, m.v?.yes);
   }

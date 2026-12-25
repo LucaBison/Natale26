@@ -27,6 +27,16 @@ Chi crea la stanza sceglie la modalità, il tempo per rispondere (dieci secondi,
 - Per annullarla servono più ✕ che ✓, e almeno due ✕. Se c'era una risposta successiva, passa quella.
 - Anche la vittoria si può contestare, finché tutti non confermano il risultato.
 
+### Scommesse
+
+- Il gioco tiene solo i conti in euro, non muove soldi. Chi crea la stanza sceglie se il turno lo passano i più votati (come in chill) o i più veloci (come in «A tempo»).
+- Ognuno sceglie con quanto entrare, da 1 a 20 €. Nel palio va un quarto della quota più bassa, uguale per tutti; il resto è per giocare.
+- Prima di ogni turno si può puntare su sé stessi. Chi passa prende dal palio quanto ha puntato, chi non passa lascia la puntata nel palio. Se il palio non basta, chi passa se lo divide in proporzione.
+- Chi finisce le carte vince tutto il palio. Se finiscono in più persone, se lo dividono.
+- Tra un turno e l'altro si possono cambiare tutte le lettere, per il 5% del palio.
+- Mentre si scrive si possono comprare tre aiuti, uno per tipo a turno, ognuno per il 15% del palio: **Idea** suggerisce una risposta, **Tempo** allunga il turno della metà solo per chi lo compra, **Jolly** fa valere qualsiasi lettera e gioca la carta più difficile.
+- Quello che si paga va nel palio. Una contestazione riuscita rifà i conti del turno e rimborsa le lettere cambiate nel frattempo.
+
 ### Round speciali
 
 Ne arriva uno ogni tre turni, annunciato nel turno prima. Escono tutti i tipi prima di ripetersi.
@@ -59,6 +69,7 @@ In ogni caso chi ha creato la stanza deve restare sulla pagina: se la chiude, la
 | File | Contenuto |
 | --- | --- |
 | `js/engine.js` | Regole e turni. Tempi e numero di carte sono in `RULES` |
+| `js/ideas.js` | Le risposte pronte per l'aiuto «Idea», divise per tipo di domanda |
 | `js/topics.js` | Gli argomenti, uno per riga: `TOPICS` per tutti, `TOPICS_18` per adulti. `GAPS` e `GAPS_18` sono le frasi da completare, `TELE` e `TELE_18` gli argomenti di Telepatia |
 | `js/net.js` | Stanze e collegamento tra i telefoni |
 | `js/relay.js` | Collegamento di riserva |

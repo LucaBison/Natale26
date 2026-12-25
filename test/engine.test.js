@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, RULES, SPECIALS, checkWord, deal, dealEven, placesFor, points, writeTime } from '../js/engine.js';
+import { Game, RULES, SPECIALS, STAKES, checkPlay, checkWord, deal, dealEven, placesFor, points, writeTime } from '../js/engine.js';
+import { IDEAS, idea } from '../js/ideas.js';
 import { GAPS, GAPS_18, TELE, TELE_18, TOPICS, TOPICS_18 } from '../js/topics.js';
 
 const setup = (n, hands, rules = {}) => {
@@ -612,4 +613,157 @@ test('tutti partono con mani diverse e lo stesso totale di punti', () => {
 test('al contrario la E e la O valgono 1, altrimenti 2 e 4', () => {
   assert.deepEqual(['E', 'O', 'T', 'Z'].map((l) => points(l)), [2, 4, 2, 8]);
   assert.deepEqual(['E', 'O', 'T', 'Z'].map((l) => points(l, 'reverse')), [1, 1, 2, 8]);
+});
+
+// ---- scommesse
+const table = (n, { entries = [], hands: h, ...rules } = {}) => {
+  const g = new Game({ code: '1234', topics: TOPICS, gaps: GAPS, tele: TELE, idea, stakes: true, ...rules });
+  for (let i = 0; i < n; i++) { g.join('s' + i, 'G' + i, 0, i === 0); if (entries[i]) g.enter('p' + (i + 1), entries[i]); }
+  assert.ok(g.start());
+  g.s.players.forEach((p, i) => { p.cards = [...(h?.[i] ?? ['A', 'B', 'C', 'D', 'E'])]; });
+  return g;
+};
+const purses = (g) => g.s.players.map((p) => p.purse);
+const money = (g) => g.s.pot + purses(g).reduce((a, b) => a + b, 0);
+
+test('scommesse: ognuno mette nel palio la stessa parte e tiene il resto', () => {
+  const g = table(3, { entries: [200, 500, 1000] });
+  assert.equal(g.s.pot, 150);
+  assert.deepEqual(purses(g), [150, 450, 950]);
+  assert.equal(g.stake('p1', 9999), true);
+  assert.equal(g.player('p1').nextStake, 150); // non più di quello che ha
+  assert.equal(setup(3).stake('p1', 10), false); // solo in questa modalità
+});
+
+test('scommesse: chi passa vince la puntata dal palio, chi non passa ce la mette', () => {
+  const g = table(3);
+  g.stake('p1', 50); g.stake('p2', 30);
+  const t = toVote(g, ['ape', 'bue', 'cane']);
+  voteAll(g, 'p1', 'cane'); voteAll(g, 'p2', 'ape', 'cane'); voteAll(g, 'p3', 'ape');
+  settle(g, t + 1);
+  assert.deepEqual(purses(g), [200, 120, 150]);
+  assert.equal(g.s.pot, 150 - 50 + 30);
+  assert.equal(money(g), 600);
+});
+
+test('scommesse: se il palio non basta, chi passa se lo divide in proporzione', () => {
+  const g = table(3, { entries: [2000, 2000, 100] }); // palio 0,75
+  assert.equal(g.s.pot, 75);
+  g.stake('p1', 200); g.stake('p2', 100);
+  const t = toVote(g, ['ape', 'bue', null]);
+  voteAll(g, 'p1', 'bue'); voteAll(g, 'p2', 'ape'); voteAll(g, 'p3', 'ape', 'bue');
+  settle(g, t + 1);
+  assert.deepEqual(g.s.players.map((p) => p.gain), [50, 25, 0]);
+  assert.equal(g.s.pot, 0);
+  assert.equal(money(g), 4100);
+});
+
+test('scommesse: chi finisce le carte prende tutto il palio', () => {
+  const g = table(3, { hands: [['A'], ['B', 'C'], ['C', 'D']] });
+  g.stake('p2', 40);
+  const t = toVote(g, ['ape', null, null]);
+  g.vote('p2', 'r0', true); g.vote('p3', 'r0', true);
+  settle(g, t + 1);
+  assert.equal(g.s.phase, 'end');
+  assert.equal(g.player('p1').prize, 190);
+  assert.deepEqual(purses(g), [340, 110, 150]);
+  assert.equal(g.s.pot, 0);
+  assert.ok(g.enter('p2', 500)); // quota per la prossima
+  g.start();
+  assert.equal(g.player('p2').purse, 450);
+});
+
+test('i prezzi seguono il palio: con 10 € un aiuto costa 1,50 e le lettere 0,50', () => {
+  const g = table(2);
+  g.s.base = g.s.pot = 1000;
+  assert.equal(g.price('renew'), 50);
+  assert.equal(g.price('idea'), 150);
+});
+
+test('cambiare le lettere: tante quante prima, tutte nuove, e si paga nel palio', () => {
+  const g = table(3);
+  const before = money(g);
+  assert.ok(g.buy('p1', 'renew', 0));
+  const p = g.player('p1');
+  assert.equal(p.cards.length, 5);
+  assert.ok(p.cards.every((l) => !'ABCDE'.includes(l)));
+  assert.equal(p.purse, 140);
+  assert.equal(g.s.pot, 160);
+  assert.equal(money(g), before);
+  g.ready('p1');
+  assert.equal(g.buy('p1', 'renew', 0), false); // dopo «Ci sono» è tardi
+});
+
+test('gli aiuti si comprano mentre si scrive, uno per tipo', () => {
+  const g = table(3);
+  const all = money(g);
+  assert.equal(g.buy('p1', 'idea', 0), false);
+  const t = toWrite(g, 0);
+  assert.ok(g.buy('p1', 'idea', t + 10));
+  assert.equal(g.buy('p1', 'idea', t + 20), false);
+  assert.ok(checkWord(g.player('p1').aids.idea, ['A', 'B', 'C', 'D', 'E']).ok);
+  assert.ok(g.buy('p2', 'time', t + 30));
+  assert.equal(g.view('p2', t).left, RULES.writeMs * 1.5);
+  assert.equal(g.view('p1', t).left, RULES.writeMs);
+  assert.ok(g.buy('p3', 'jolly', t + 40));
+  assert.ok(g.word('p3', 'zebra', t + 50));
+  assert.equal(g.player('p3').answers[0].letter, 'B'); // la più difficile fra A B C D E
+  const late = t + RULES.writeMs + RULES.graceMs + 100;
+  alive(g, late); g.tick(late);
+  assert.equal(g.s.phase, 'write'); // si aspetta chi ha comprato tempo
+  assert.equal(g.word('p1', 'ape', late), false);
+  assert.ok(g.word('p2', 'bue', late));
+  g.tick(late);
+  assert.equal(g.s.phase, 'vote');
+  assert.equal(money(g), all);
+  g.vote('p1', idOf(g, 'zebra'), true); g.vote('p1', idOf(g, 'bue'), true);
+  g.vote('p2', idOf(g, 'zebra'), true); g.vote('p3', idOf(g, 'bue'), true);
+  settle(g, late + 1);
+  assert.equal(money(g), all);
+  assert.deepEqual(purses(g).map((x) => 150 - x), [25, 25, 25]);
+});
+
+test('non si spende quello che si è puntato', () => {
+  const g = table(3);
+  g.stake('p1', 150);
+  const t = toWrite(g, 0);
+  assert.equal(g.buy('p1', 'time', t), false);
+});
+
+test('una contestazione rifà i conti e rimborsa le lettere cambiate', () => {
+  const g = table(3, { mode: 'race' });
+  const all = money(g);
+  g.stake('p1', 50); g.stake('p3', 20);
+  const t = rush(g, ['ape', 'bue']);
+  g.tick(t + RULES.settleMs);
+  assert.deepEqual(g.s.players.map((p) => p.gain), [50, 0, -20]);
+  assert.ok(g.buy('p1', 'renew', t));
+  assert.ok(g.contest('p2', 'r0'));
+  g.vote('p3', 'r0', false);
+  settle(g, t + 2000);
+  assert.deepEqual(g.s.players.map((p) => p.gain), [-50, 0, -20]);
+  assert.deepEqual(purses(g), [100, 150, 130]);
+  assert.deepEqual(g.player('p1').cards, ['A', 'B', 'C', 'D', 'E']);
+  assert.ok(g.player('p1').refund > 0);
+  assert.equal(money(g), all);
+});
+
+test('chi entra a partita iniziata paga la sua parte', () => {
+  const g = table(3);
+  const { id } = g.join('tardi', 'Tardi', 0);
+  assert.equal(g.s.pot, 200);
+  assert.equal(g.player(id).purse, 150);
+});
+
+test('il jolly gioca la carta più difficile e nei pari voti vale zero', () => {
+  assert.equal(checkPlay('zebra', ['A', 'N', 'B'], 'start', true).letter, 'N');
+  assert.equal(checkPlay('ape', ['A', 'N'], 'start', true).letter, 'A'); // se la lettera c'è, si gioca quella
+  assert.equal(checkPlay('zebra', ['A'], 'start').ok, false);
+});
+
+test('le idee iniziano con la loro lettera, senza doppioni', () => {
+  const all = Object.values(IDEAS).flat();
+  assert.equal(new Set(all).size, all.length);
+  for (const l of 'ABCDEFGILMNOPQRSTUVZ') assert.ok(idea(TOPICS[0], [l], 'start').startsWith(l), l);
+  assert.ok(STAKES.entry >= STAKES.minEntry);
 });
