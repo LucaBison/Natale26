@@ -17,7 +17,8 @@ Chi crea la stanza sceglie la modalità, il tempo per rispondere (dieci secondi,
 
 - Si arriva sempre in fondo al tempo. Allo scadere parte da sola la risposta che stavi scrivendo.
 - Si vota ogni risposta con ✓ o ✕, senza sapere di chi è. Non puoi votare la tua.
-- Passano le tre risposte con più ✓, purché abbiano più ✓ che ✕. A pari voti passa la più veloce.
+- Passano le tre risposte con più ✓, purché abbiano più ✓ che ✕. A pari voti passa la lettera più difficile, e a pari punti la più veloce.
+- Punti delle lettere: 1 per A C I L P S, 2 per D M R T U, 3 per B F G V, 4 per E N O, 8 per Z, 10 per Q. Contano solo come spareggio.
 
 ### A tempo
 

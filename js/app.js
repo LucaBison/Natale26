@@ -1,4 +1,4 @@
-import { RULES, checkWord, clean, minus, placesFor, writeTime } from './engine.js';
+import { RULES, checkWord, clean, minus, placesFor, points, writeTime } from './engine.js';
 import { GuestSession, HostSession, forgetRoom, savedRoom } from './net.js';
 import { qrcode } from '../vendor/qrcode.mjs';
 
@@ -39,9 +39,19 @@ function show(id) {
   scrollTo(0, 0);
 }
 
+/** I punti servono solo a pari voti, quindi solo in chill. */
+const scored = () => view.mode !== 'race';
+
+/** Una carta: il numero lo disegna il CSS, così il testo resta la sola lettera. */
+function card(tag, letter, props) {
+  const el = h(tag, { textContent: letter, ...props });
+  if (scored()) el.dataset.points = points(letter);
+  return el;
+}
+
 function cards(letters, mark = () => '') {
   const all = [...letters];
-  const out = all.map((l) => h('div', { className: `card ${mark(l)}`, textContent: l }));
+  const out = all.map((l) => card('div', l, { className: `card ${mark(l)}` }));
   while (out.length < RULES.cards) out.push(h('div', { className: 'card gone', ariaHidden: 'true' }));
   return out;
 }
@@ -292,7 +302,7 @@ const tally = (e) => `${e.yes} sì, ${e.no} no`; // spazi che non vanno a capo
 const letters = (es) => list(es.map((e) => `la ${e.letter}`));
 const secs = (e) => `${(e.ms / 1000).toFixed(1).replace('.', ',')} s`;
 
-/** L'ultima risposta passata, se ha gli stessi voti di `e`: allora ha deciso il tempo. */
+/** L'ultima risposta passata, se ha gli stessi voti di `e`: allora hanno deciso i punti o il tempo. */
 function outrun(e, top) {
   const last = top.at(-1);
   return view.mode !== 'race' && !e.win && e.valid && last?.yes === e.yes && last.no === e.no ? last : null;
@@ -303,11 +313,14 @@ function row(e, top) {
   const race = style === 'race';
   const tele = special === 'telepathy';
   const rival = !tele && outrun(e, top);
-  const fate = tele ? (e.win ? 'scarta una carta' : 'tiene le sue carte')
-    : e.bet ? (e.win ? 'rischia e scarta due carte' : `rischiava: riprende la ${e.letter} e pesca una carta`)
-    : `${e.win ? 'scarta' : 'riprende'} la ${e.letter}`;
+  const letter = [` la ${e.letter}`, scored() ? h('sub', { textContent: points(e.letter) }) : null];
+  const fate = tele ? [e.win ? ' scarta una carta' : ' tiene le sue carte']
+    : e.bet ? (e.win ? [' rischia e scarta due carte'] : [' rischiava: riprende', ...letter, ' e pesca una carta'])
+    : [e.win ? ' scarta' : ' riprende', ...letter];
   const why = e.contested ? (e.valid ? `. Contestata ma valida: ${tally(e)}` : `. Non vale: ${tally(e)}`)
-    : rival ? `. Pari voti, ma dopo ${rival.by}`
+    : rival && points(rival.letter) > points(e.letter)
+      ? `. Pari voti con ${rival.by}, ma la ${rival.letter} vale ${points(rival.letter)} e la ${e.letter} ${points(e.letter)}`
+    : rival ? `. Pari voti e punti con ${rival.by}, ma più tempo`
     : e.win && e.hidden ? '. Nessuno ha indovinato: via un’altra carta'
     : e.win && e.found ? `. ${e.found === 1 ? 'Ha indovinato una persona' : `Hanno indovinato in ${e.found}`}`
     : race && !tele && !e.win ? '. Posti finiti' : '';
@@ -315,7 +328,7 @@ function row(e, top) {
   const li = h('li', { className: e.win ? 'win' : e.valid || tele ? 'near' : 'lost' },
     h('span', { className: 'w', textContent: e.text }),
     h('span', { className: 'v', textContent: value }),
-    h('span', { className: 'by', textContent: `${e.by} ${fate}${why}` }));
+    h('span', { className: 'by' }, e.by, ...fate, why));
   if (tele) return li;
   if (!race) li.append(h('span', { className: 't', textContent: secs(e) }));
   else if (phase === 'result' && e.win && !e.mine && !e.contested) {
@@ -361,7 +374,8 @@ function outcome() {
     ];
   }
   if (phase === 'deal') {
-    return ['Le tue cinque lettere', 'Quando siete tutti pronti esce l’argomento. Rispondi con una parola o una frase breve che inizia con una di queste.'];
+    return ['Le tue cinque lettere', 'Quando siete tutti pronti esce l’argomento. Rispondi con una parola o una frase breve che inizia con una di queste.'
+      + (scored() ? ' Il numero dice quanto è difficile la lettera: a pari voti passa quella che vale di più.' : '')];
   }
 
   const left = !me.cards.length ? 'Se nessuno contesta, hai vinto.'
@@ -386,7 +400,9 @@ function outcome() {
       : lost.length > 1 ? `${letters(lost).replace('la', 'La')} tornano da te` : `La ${mine.letter} torna da te`;
     sub = race && !mine.valid ? (view.players.filter((p) => p.on).length < 3 ? 'Siete d’accordo: la risposta non vale.' : `Per gli altri la tua risposta non vale: ${tally(mine)}.`)
       : race ? `Tu ${secs(mine)}, ma l’ultimo posto è andato a ${top.at(-1).by} in ${secs(top.at(-1))}.`
-      : rival ? `Stessi voti di ${rival.by}, ma più tempo: tu ${secs(mine)}, ${rival.by} ${secs(rival)}.`
+      : rival && points(rival.letter) > points(mine.letter)
+        ? `Stessi voti di ${rival.by}, ma la sua ${rival.letter} vale ${points(rival.letter)} e la tua ${mine.letter} ${points(mine.letter)}.`
+      : rival ? `Stessi voti e stessi punti di ${rival.by}, ma più tempo: tu ${secs(mine)}, ${rival.by} ${secs(rival)}.`
       : mine.valid ? `Valida, ma fuori dalle prime ${top.length}: ${tally(mine)}.`
       : mine.yes + mine.no ? `Non ha la maggioranza: ${tally(mine)}.` : 'Nessuno ha votato la tua risposta.';
   }
@@ -534,7 +550,8 @@ function choiceBox(fresh) {
     const people = typeof options[0] === 'object';
     const box = h('div', { className: people ? 'chips' : 'hand' });
     box.append(...(people ? options : [...new Set(options)].map((l) => ({ id: l, name: l }))).map((o) => {
-      const b = h('button', { type: 'button', className: people ? 'chip' : 'card', textContent: o.name });
+      const b = people ? h('button', { type: 'button', className: 'chip', textContent: o.name })
+        : card('button', o.name, { type: 'button', className: 'card' });
       b.setAttribute('aria-pressed', String(trade[side] === o.id));
       b.addEventListener('click', () => { trade[side] = o.id; choiceBox(false); });
       return b;

@@ -28,6 +28,16 @@ const LETTERS = {
 };
 const HARD = new Set(['Q', 'U', 'Z']);
 
+/**
+ * Punti di ogni lettera, come a Scarabeo ma per difficoltà come iniziale: a pari voti passa la più alta.
+ * I, L e U valgono poco perché basta partire da un articolo.
+ */
+const POINTS = {
+  A: 1, C: 1, I: 1, L: 1, P: 1, S: 1, D: 2, M: 2, R: 2, T: 2, U: 2,
+  B: 3, F: 3, G: 3, V: 3, E: 4, N: 4, O: 4, Z: 8, Q: 10,
+};
+export const points = (letter) => POINTS[letter] ?? 0;
+
 export const clean = (text, max) =>
   String(text ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -118,7 +128,7 @@ export const MODES = ['chill', 'race'];
 export const SPECIALS = ['double', 'swap', 'complete', 'gift', 'telepathy', 'allin', 'reverse', 'guess'];
 
 /** Cambia quando stanze salvate o pagine vecchie non sono più compatibili con le regole nuove. */
-export const VERSION = 9;
+export const VERSION = 10;
 
 const fresh = () => ({
   topic: '', deadline: 0, entries: [], votes: {}, guesses: {}, contest: null, places: 0, from: 0, closeAt: 0,
@@ -459,12 +469,12 @@ export class Game {
     else this.#afterPass();
   }
 
-  /** In chill contano i voti e a parità il tempo; a tempo conta solo il tempo. */
+  /** In chill contano i voti, a parità i punti della lettera e poi il tempo; a tempo conta solo il tempo. */
   #order() {
     const { entries, places, mode } = this.s;
     const faster = (a, b) => a.ms - b.ms || a.nth - b.nth;
     if (mode === 'race') entries.sort(faster);
-    else entries.sort((a, b) => b.valid - a.valid || b.yes - a.yes || a.no - b.no || faster(a, b));
+    else entries.sort((a, b) => b.valid - a.valid || b.yes - a.yes || a.no - b.no || points(b.letter) - points(a.letter) || faster(a, b));
     let free = places;
     for (const e of entries) e.win = e.valid && free-- > 0;
   }

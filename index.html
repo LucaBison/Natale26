@@ -13,7 +13,7 @@
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=16">
+  <link rel="stylesheet" href="css/style.css?v=17">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -96,7 +96,8 @@
         <p><strong>Al contrario!</strong> La tua lettera deve essere l’ultima o la penultima della parola.</p>
         <p><strong>Chi l’ha detto?</strong> Si indovina chi ha scritto le risposte che passano: se nessuno ti riconosce, scarti un’altra carta.</p>
         <h3>Modalità chill</h3>
-        <p>Si arriva sempre in fondo al tempo, poi si vota ogni risposta senza sapere di chi è. Passano le tre più votate. A pari voti passa la più veloce.</p>
+        <p>Si arriva sempre in fondo al tempo, poi si vota ogni risposta senza sapere di chi è. Passano le tre più votate.</p>
+        <p>Ogni lettera ha un punteggio, da 1 (facile) a 10 (la Q). A pari voti passa la lettera che vale di più. Se valgono uguale, passa la più veloce.</p>
         <h3>Modalità a tempo</h3>
         <p>Il turno si blocca appena arrivano le prime risposte, e passano quelle. Se una non ti convince la contesti: gli altri votano se vale.</p>
         <p>Si gioca da 2 a 12 persone, ognuno con il suo telefono. Almeno una risposta resta sempre fuori: in due ne passa una, in tre ne passano due.</p>
@@ -206,12 +207,12 @@
   <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
   <script type="importmap">
     { "imports": {
-      "./js/relay.js": "./js/relay.js?v=16",
-      "./js/engine.js": "./js/engine.js?v=16",
-      "./js/net.js": "./js/net.js?v=16",
-      "./js/topics.js": "./js/topics.js?v=16"
+      "./js/relay.js": "./js/relay.js?v=17",
+      "./js/engine.js": "./js/engine.js?v=17",
+      "./js/net.js": "./js/net.js?v=17",
+      "./js/topics.js": "./js/topics.js?v=17"
     } }
   </script>
-  <script type="module" src="js/app.js?v=16"></script>
+  <script type="module" src="js/app.js?v=17"></script>
 </body>
 </html>

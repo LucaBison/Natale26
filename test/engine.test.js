@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, RULES, SPECIALS, checkWord, deal, placesFor, writeTime } from '../js/engine.js';
+import { Game, RULES, SPECIALS, checkWord, deal, placesFor, points, writeTime } from '../js/engine.js';
 import { GAPS, GAPS_18, TELE, TELE_18, TOPICS, TOPICS_18 } from '../js/topics.js';
 
 const setup = (n, hands, rules = {}) => {
@@ -80,7 +80,7 @@ test('passano le 3 risposte con più sì', () => {
   assert.deepEqual(by, { cane: [true, true], dado: [true, true], edera: [true, true], ape: [true, false], bue: [false, false] });
 });
 
-test('a pari voti passa chi è stato più veloce', () => {
+test('a pari voti passa la lettera che vale di più, poi la più veloce', () => {
   const g = setup(5);
   let t = toWrite(g, 0);
   // [chi, risposta, arrivo, tempo sul suo telefono]
@@ -91,8 +91,8 @@ test('a pari voti passa chi è stato più veloce', () => {
   g.tick(t);
   for (const p of ['p1', 'p2', 'p3', 'p4', 'p5']) voteAll(g, p, 'ape', 'bue', 'cane', 'dado', 'edera');
   settle(g, t + 1);
-  assert.deepEqual(g.s.entries.map((e) => [e.text, e.ms]), [['dado', 2000], ['bue', 2900], ['ape', 4000], ['edera', 4900], ['cane', 6000]]);
-  assert.deepEqual(hands(g), [4, 4, 5, 4, 5]);
+  assert.deepEqual(g.s.entries.map((e) => [e.text, e.ms]), [['edera', 4900], ['bue', 2900], ['dado', 2000], ['ape', 4000], ['cane', 6000]]);
+  assert.deepEqual(hands(g), [5, 4, 5, 4, 4]);
 });
 
 test('il tempo dichiarato non può superare il ritardo ammesso', () => {
@@ -550,13 +550,13 @@ test('chi l’ha detto: chi passa senza farsi scoprire scarta un’altra carta',
   assert.deepEqual(hands(g), [3, 4, 5, 5]);
 });
 
-test('in due: se valgono tutte e due passa la più veloce', () => {
+test('in due: se valgono tutte e due passa la lettera più difficile', () => {
   const g = setup(2);
   const t = toVote(g, ['ape', 'bue']); // ape scritta un attimo prima
   g.vote('p1', idOf(g, 'bue'), true);
   g.vote('p2', idOf(g, 'ape'), true);
   settle(g, t + 1);
-  assert.deepEqual(hands(g), [4, 5]);
+  assert.deepEqual(hands(g), [5, 4]);
 });
 
 test('in due a tempo: si annulla solo se è d’accordo anche l’autore', () => {
@@ -581,4 +581,10 @@ test('in due «Chi l’ha detto?» non esce mai', () => {
   const seen = new Set();
   for (let i = 0; i < 48; i++) { t = toVote(g, [null, null], t) + 1; seen.add(g.s.special); }
   assert.ok(!seen.has('guess') && seen.has('gift') && seen.has('telepathy'));
+});
+
+test('ogni lettera del mazzo ha un punteggio', () => {
+  const seen = new Set(Array.from({ length: 2000 }, () => deal()).flat());
+  assert.equal(seen.size, 20);
+  for (const l of seen) assert.ok(points(l) >= 1 && points(l) <= 10, l);
 });
