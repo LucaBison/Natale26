@@ -153,9 +153,12 @@ h1 {
 
 /* ---- stanza ---- */
 .room span { display: block; font-size: clamp(5rem, 27vw, 9rem); font-stretch: 120%; color: var(--blu); letter-spacing: -.02em; line-height: .95; margin-left: -.04em; }
-#invite-box { display: grid; grid-template-columns: 8.5rem 1fr; gap: 1.25rem; align-items: center; margin-block: 1.25rem 2rem; }
-#invite-box p { margin-bottom: .75rem; line-height: 1.35; }
-#qr { background: #fff; border: 2px solid var(--inchiostro); border-radius: .4rem; padding: .5rem; }
+/* Il testo parte dal bordo alto del QR, il pulsante finisce sul bordo basso. */
+#invite-box { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 1rem; margin-block: 1.25rem 1.75rem; }
+#invite-box > div:last-child { display: flex; flex-direction: column; justify-content: space-between; gap: .75rem; }
+#invite-box p { line-height: 1.3; }
+#share { padding-inline: .25rem; white-space: nowrap; }
+#qr { background: #fff; border: 2px solid var(--inchiostro); border-radius: .4rem; padding: .5rem; align-self: start; }
 #qr svg { display: block; width: 100%; height: auto; }
 .names { margin-top: .75rem; display: flex; flex-wrap: wrap; gap: .5rem; }
 .names li { background: var(--inchiostro); color: #fff; border-radius: .4rem; padding: .5rem .8rem .3rem; font-weight: 700; font-size: 1.1875rem; }
