@@ -15,7 +15,7 @@ export const RULES = {
   doubleTime: 1.5, // «Vale doppio!»: quanto tempo in più
   offers: 3, // «Swap!»: lettere fra cui scegliere
   contestMin: 2, // «non vale» che servono almeno per annullare, oltre alla maggioranza
-  minPlayers: 3,
+  minPlayers: 2,
   maxPlayers: 12,
   maxWord: 40,
   maxName: 14,
@@ -118,7 +118,7 @@ export const MODES = ['chill', 'race'];
 export const SPECIALS = ['double', 'swap', 'complete', 'gift', 'telepathy', 'allin', 'reverse', 'guess'];
 
 /** Cambia quando stanze salvate o pagine vecchie non sono più compatibili con le regole nuove. */
-export const VERSION = 8;
+export const VERSION = 9;
 
 const fresh = () => ({
   topic: '', deadline: 0, entries: [], votes: {}, guesses: {}, contest: null, places: 0, from: 0, closeAt: 0,
@@ -258,7 +258,7 @@ export class Game {
   /** Un sì o un no per ogni risposta altrui. Si può cambiare finché non hanno votato tutti. */
   vote(id, entryId, yes) {
     const e = this.s.phase === 'vote' && this.#ballot().find((x) => x.id === entryId);
-    if (!e || !this.player(id) || e.by === id) return false;
+    if (!e || !this.player(id) || !this.#mayVote(id, e)) return false;
     (this.s.votes[id] ??= {})[e.id] = !!yes;
     return (this.dirty = true);
   }
@@ -270,8 +270,11 @@ export class Game {
   }
 
   #voted(id) {
-    return this.#ballot().every((e) => e.by === id || e.id in (this.s.votes[id] ?? {}));
+    return this.#ballot().every((e) => !this.#mayVote(id, e) || e.id in (this.s.votes[id] ?? {}));
   }
+
+  /** La propria risposta non si vota. In due, però, una contestazione vale solo se l'autore ammette. */
+  #mayVote(id, e) { return e.by !== id || (!!this.s.contest && this.on.length <= 2); }
 
   /** «Chi l'ha detto?»: chi pensi che abbia scritto una risposta passata. */
   guess(id, entryId, who) {
@@ -415,7 +418,8 @@ export class Game {
   /** Escono tutti prima di ripetersi, e mai due volte di fila lo stesso. */
   #drawSpecial() {
     if (!this.s.bag.length) {
-      const missing = { complete: !this.gaps.length, telepathy: !this.tele.length };
+      // In due si sa già chi ha scritto cosa.
+      const missing = { complete: !this.gaps.length, telepathy: !this.tele.length, guess: this.on.length < 3 };
       this.s.bag = shuffle(SPECIALS.filter((x) => !missing[x]), this.rng);
       if (this.s.bag.at(-1) === this.s.last) this.s.bag.reverse();
     }
@@ -560,7 +564,7 @@ export class Game {
         received: this.#received(me).map((q) => ({ card: q.gift.card, from: q.name })),
         owes: !!this.#owes(me), picked: me.picked, bet: me.bet, nextBet: me.nextBet, drawn: me.passed ? null : me.drawn,
       },
-      entries: s.phase === 'vote' ? this.#ballot().map((e) => ({ id: e.id, text: e.text, mine: e.by === id }))
+      entries: s.phase === 'vote' ? this.#ballot().map((e) => ({ id: e.id, text: e.text, mine: e.by === id, open: this.#mayVote(id, e) }))
         : s.phase === 'guess' ? this.#asked().map((e) => ({ id: e.id, text: e.text, mine: e.by === id }))
         : s.entries.map(({ by, mates, ...e }) => ({
           ...e, by: name(by), mine: by === id, bet: !!this.player(by)?.bet, ...(mates && { mates: mates.map(name) }),

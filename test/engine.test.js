@@ -292,18 +292,19 @@ test('le risposte sono segrete mentre si scrive e anonime mentre si vota', () =>
   const h = setup(3);
   const t = toVote(h, ['ape', 'bue', 'cane']);
   const seen = h.view('p2', t).entries.find((e) => e.text === 'ape');
-  assert.deepEqual(Object.keys(seen), ['id', 'text', 'mine']);
+  assert.deepEqual(Object.keys(seen), ['id', 'text', 'mine', 'open']);
   voteAll(h, 'p1'); voteAll(h, 'p2', 'ape'); voteAll(h, 'p3', 'ape');
   settle(h, t + 1);
   const e = h.view('p2', t).entries[0];
   assert.deepEqual([e.text, e.by, e.yes, e.no, e.win], ['ape', 'G0', 2, 0, true]);
 });
 
-test('si gioca solo da 3 in su e nessun argomento è doppio', () => {
+test('si gioca da 2 in su e nessun argomento è doppio', () => {
   const g = new Game({ code: '1', topics: TOPICS });
   g.join('a', 'A', 0, true);
-  g.join('b', 'B', 0);
   assert.equal(g.start(), false);
+  g.join('b', 'B', 0);
+  assert.equal(g.start(), true);
   const all = [...TOPICS, ...TOPICS_18, ...GAPS, ...GAPS_18, ...TELE, ...TELE_18];
   assert.equal(new Set(all).size, all.length);
   assert.ok(TOPICS.length >= 300 && TOPICS_18.length >= 300);
@@ -547,4 +548,37 @@ test('chi l’ha detto: chi passa senza farsi scoprire scarta un’altra carta',
   assert.deepEqual(['p1', 'p2'].map((p) => g.view(p, t).me.owes), [true, false]); // bue è stata scoperta da G0
   g.drop('p1', 'B');
   assert.deepEqual(hands(g), [3, 4, 5, 5]);
+});
+
+test('in due: se valgono tutte e due passa la più veloce', () => {
+  const g = setup(2);
+  const t = toVote(g, ['ape', 'bue']); // ape scritta un attimo prima
+  g.vote('p1', idOf(g, 'bue'), true);
+  g.vote('p2', idOf(g, 'ape'), true);
+  settle(g, t + 1);
+  assert.deepEqual(hands(g), [4, 5]);
+});
+
+test('in due a tempo: si annulla solo se è d’accordo anche l’autore', () => {
+  for (const [author, cards] of [[true, [4, 5]], [false, [5, 5]]]) {
+    const g = race(2);
+    const t = rush(g, ['ape']);
+    g.tick(t + RULES.settleMs);
+    assert.deepEqual(hands(g), [4, 5]);
+    g.contest('p2', 'r0');
+    assert.equal(g.view('p1', t).entries[0].open, true);
+    g.tick(t + 2000);
+    assert.equal(g.s.phase, 'vote'); // manca il voto dell'autore
+    assert.ok(g.vote('p1', 'r0', author));
+    settle(g, t + 3000);
+    assert.deepEqual(hands(g), cards);
+  }
+});
+
+test('in due «Chi l’ha detto?» non esce mai', () => {
+  const g = setup(2);
+  let t = 0;
+  const seen = new Set();
+  for (let i = 0; i < 48; i++) { t = toVote(g, [null, null], t) + 1; seen.add(g.s.special); }
+  assert.ok(!seen.has('guess') && seen.has('gift') && seen.has('telepathy'));
 });

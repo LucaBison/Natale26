@@ -1,6 +1,6 @@
 # Scartalettere
 
-Gioco di risposte veloci per 3-12 persone, ognuna con il suo telefono.
+Gioco di risposte veloci per 2-12 persone, ognuna con il suo telefono.
 
 **Gioca: https://lucabison.github.io/Natale26/**
 
@@ -43,7 +43,8 @@ Ne arriva uno ogni tre turni, annunciato nel turno prima. Escono tutti i tipi pr
 
 - Il tempo è misurato sul telefono di chi risponde, da quando vede l'argomento. Una rete lenta non fa perdere il posto.
 - Due risposte uguali non valgono: se la tua c'è già, il gioco te lo dice subito e puoi scriverne un'altra.
-- Almeno un giocatore resta sempre fuori: in tre passano al massimo due risposte.
+- Almeno una risposta resta sempre fuori: in due ne passa una, in tre ne passano due.
+- In due, una contestazione riesce solo se anche l'autore vota ✕, e «Chi l'ha detto?» non esce.
 - I voti non hanno limiti di tempo e si possono cambiare finché non hanno votato tutti. Chi ha creato la stanza può chiudere senza aspettare chi manca.
 
 ## Come funziona

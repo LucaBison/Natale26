@@ -1,4 +1,4 @@
-import { RULES, checkWord, clean, minus, writeTime } from './engine.js';
+import { RULES, checkWord, clean, minus, placesFor, writeTime } from './engine.js';
 import { GuestSession, HostSession, forgetRoom, savedRoom } from './net.js';
 import { qrcode } from '../vendor/qrcode.mjs';
 
@@ -272,8 +272,9 @@ function lobby(fresh) {
   const missing = RULES.minPlayers - players.length;
   $('lobby-count').textContent = count(players.length, 'giocatore', 'giocatori');
   const time = `${view.writeMs / 1000} secondi per rispondere`;
+  const places = placesFor(players.length, view.wanted);
   $('lobby-time').textContent = view.mode === 'race'
-    ? `Modalità a tempo: ${view.wanted === 1 ? 'passa solo la prima risposta' : `passano le prime ${view.wanted} risposte`}, ${time}.`
+    ? `Modalità a tempo: ${places === 1 ? 'passa solo la prima risposta' : `passano le prime ${places} risposte`}, ${time}.`
     : `Modalità chill: ${time}, poi si vota.`;
   if (view.adult) $('lobby-time').textContent += ' Argomenti 18+, solo per adulti.';
   $('lobby-players').replaceChildren(
@@ -383,7 +384,7 @@ function outcome() {
     const rival = outrun(mine, top);
     title = won.length ? `Hai scartato ${letters(won)}, ${letters(lost)} no`
       : lost.length > 1 ? `${letters(lost).replace('la', 'La')} tornano da te` : `La ${mine.letter} torna da te`;
-    sub = race && !mine.valid ? `Per gli altri la tua risposta non vale: ${tally(mine)}.`
+    sub = race && !mine.valid ? (view.players.filter((p) => p.on).length < 3 ? 'Siete d’accordo: la risposta non vale.' : `Per gli altri la tua risposta non vale: ${tally(mine)}.`)
       : race ? `Tu ${secs(mine)}, ma l’ultimo posto è andato a ${top.at(-1).by} in ${secs(top.at(-1))}.`
       : rival ? `Stessi voti di ${rival.by}, ma più tempo: tu ${secs(mine)}, ${rival.by} ${secs(rival)}.`
       : mine.valid ? `Valida, ma fuori dalle prime ${top.length}: ${tally(mine)}.`
@@ -448,7 +449,7 @@ function table(fresh) {
     : !ready ? 'Conferma il risultato' : me.host ? 'Chiudi senza aspettare' : 'Confermato';
   $('ready').disabled = over ? !enough : me.owes || (closing && ready && !me.host);
   $('table-wait').textContent = over
-    ? me.host ? (enough ? '' : 'Servono almeno 3 giocatori collegati.') : `Per un’altra partita, aspetta ${players.find((p) => p.host).name}.`
+    ? me.host ? (enough ? '' : `Servono almeno ${RULES.minPlayers} giocatori collegati.`) : `Per un’altra partita, aspetta ${players.find((p) => p.host).name}.`
     : me.owes ? 'Prima scegli la carta da scartare.'
     : closing && ready ? (missing.length ? `Aspettiamo ${list(missing)}.` : '')
     : missing.length === 0 ? 'Gli altri aspettano te.' : '';
@@ -719,19 +720,20 @@ const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M1
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5.500 5.500L20 6"/></svg>';
 
 function vote(fresh) {
-  const { topic, entries, me, contest } = view;
+  const { topic, entries, me, contest, players } = view;
   if (fresh) {
     picks = { ...me.votes };
     $('word').blur();
     $('vote-topic').textContent = topic;
     $('vote-ask').textContent = !contest ? 'Quali risposte valgono?'
-      : entries[0].mine ? `${contest.by} contesta la tua risposta. Decidono gli altri.`
+      : entries[0].mine ? `${contest.by} contesta la tua risposta. ${entries[0].open ? 'Siete in due: si annulla solo se sei d’accordo.' : 'Decidono gli altri.'}`
+      : contest.opened && players.filter((p) => p.on).length < 3 ? `Contesti la risposta di ${contest.author}. Si annulla solo se è d’accordo.`
       : contest.opened ? `Contesti la risposta di ${contest.author}. Decidete insieme.`
       : `${contest.by} contesta la risposta di ${contest.author}. Vale?`;
     $('ballot').replaceChildren(...entries.map((e) => {
-      const li = h('li', { className: e.mine ? 'mine' : '' }, h('span', { className: 'w', textContent: e.text }));
+      const li = h('li', { className: e.open ? '' : 'mine' }, h('span', { className: 'w', textContent: e.text }));
       li.dataset.id = e.id;
-      if (e.mine) li.append(h('span', { className: 'note', textContent: 'la tua' }));
+      if (!e.open) li.append(h('span', { className: 'note', textContent: 'la tua' }));
       else for (const [yes, icon, label] of [[false, CROSS, 'Non vale'], [true, CHECK, 'Vale']]) {
         const b = h('button', { type: 'button', className: yes ? 'yes' : 'no', innerHTML: icon });
         b.setAttribute('aria-label', `${label}: ${e.text}`);
@@ -757,10 +759,10 @@ function vote(fresh) {
 }
 function voteNote() {
   const { entries, players, me } = view;
-  const todo = entries.filter((e) => !e.mine && !(e.id in picks)).length;
+  const todo = entries.filter((e) => e.open && !(e.id in picks)).length;
   const missing = players.filter((p) => p.on && !p.done && p.id !== me.id).map((p) => p.name);
   $('vote-note').textContent = todo ? `Ti ${todo === 1 ? 'manca 1 voto' : `mancano ${todo} voti`}.`
-    : missing.length ? `Aspettiamo ${missing.length > 3 ? `${missing.length} giocatori` : list(missing)}.${entries.some((e) => !e.mine) ? ' Puoi ancora cambiare voto.' : ''}` : 'Hanno votato tutti.';
+    : missing.length ? `Aspettiamo ${missing.length > 3 ? `${missing.length} giocatori` : list(missing)}.${entries.some((e) => e.open) ? ' Puoi ancora cambiare voto.' : ''}` : 'Hanno votato tutti.';
   $('close-vote').hidden = !me.host || todo > 0 || !missing.length;
 }
 $('close-vote').addEventListener('click', () => session.act('force'));
