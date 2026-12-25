@@ -30,13 +30,16 @@ const HARD = new Set(['Q', 'U', 'Z']);
 
 /**
  * Punti di ogni lettera, come a Scarabeo ma per difficoltà come iniziale: a pari voti passa la più alta.
- * I, L e U valgono poco perché basta partire da un articolo.
+ * I, L e U valgono poco perché basta partire da un articolo, la E perché basta «È…».
  */
 const POINTS = {
-  A: 1, C: 1, I: 1, L: 1, P: 1, S: 1, D: 2, M: 2, R: 2, T: 2, U: 2,
-  B: 3, F: 3, G: 3, V: 3, E: 4, N: 4, O: 4, Z: 8, Q: 10,
+  A: 1, C: 1, I: 1, L: 1, P: 1, S: 1, D: 2, E: 2, M: 2, R: 2, T: 2, U: 2,
+  B: 3, F: 3, G: 3, V: 3, N: 4, O: 4, Z: 8, Q: 10,
 };
-export const points = (letter) => POINTS[letter] ?? 0;
+/** In «Al contrario!» le vocali con cui finiscono quasi tutte le parole valgono il minimo. */
+export const points = (letter, special = '') =>
+  special === 'reverse' && 'AEIO'.includes(letter) ? 1 : POINTS[letter] ?? 0;
+const total = (hand) => hand.reduce((sum, l) => sum + points(l), 0);
 
 export const clean = (text, max) =>
   String(text ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -87,6 +90,26 @@ export function shuffle(list, rng = Math.random) {
 /** Cinque lettere tutte diverse, al massimo una difficile. */
 export const deal = (n = RULES.cards, rng = Math.random) => draw(n, rng);
 
+/**
+ * Una mano diversa a testa, tutte con lo stesso totale di punti.
+ * Se ne pescano tante e si sceglie un totale che basta per tutti; `sum` lo impone a chi entra dopo.
+ */
+export function dealEven(players, rng = Math.random, sum = 0) {
+  const groups = new Map();
+  for (let i = 0; i < 400; i++) {
+    const hand = draw(RULES.cards, rng);
+    const t = total(hand);
+    if (!groups.has(t)) groups.set(t, new Map());
+    groups.get(t).set(hand.join(''), hand);
+  }
+  const all = [...groups].map(([t, hands]) => ({ t, hands: [...hands.values()] }));
+  const fit = all.filter((g) => g.hands.length >= players);
+  const pick = fit.flatMap((g) => g.hands.map(() => g)); // i totali più comuni escono più spesso
+  const { t, hands } = sum ? all.sort((a, b) => Math.abs(a.t - sum) - Math.abs(b.t - sum))[0]
+    : pick[Math.floor(rng() * pick.length)] ?? all.sort((a, b) => b.hands.length - a.hands.length)[0];
+  return { total: t, hands: Array.from({ length: players }, (_, i) => hands[i % hands.length]) };
+}
+
 /** `n` lettere diverse, mai fra quelle in `without`. */
 function draw(n, rng, without = []) {
   const hand = [];
@@ -128,7 +151,7 @@ export const MODES = ['chill', 'race'];
 export const SPECIALS = ['double', 'swap', 'complete', 'gift', 'telepathy', 'allin', 'reverse', 'guess'];
 
 /** Cambia quando stanze salvate o pagine vecchie non sono più compatibili con le regole nuove. */
-export const VERSION = 10;
+export const VERSION = 11;
 
 const fresh = () => ({
   topic: '', deadline: 0, entries: [], votes: {}, guesses: {}, contest: null, places: 0, from: 0, closeAt: 0,
@@ -142,12 +165,12 @@ export class Game {
     Object.assign(this, { topics, gaps, tele });
     this.s = state ?? {
       code, writeMs, turnMs: writeMs, mode, wanted, adult, phase: 'lobby', round: 0,
-      players: [], seat: 0, version: VERSION, ...fresh(), ...decks(),
+      players: [], seat: 0, total: 0, version: VERSION, ...fresh(), ...decks(),
     };
     if (this.s.version !== VERSION) { // stanza salvata da una versione precedente del gioco
       const { phase, players, writeMs: ms = RULES.writeMs, mode: m = 'chill', wanted: w = RULES.places, adult: a = false } = this.s;
       Object.assign(this.s, fresh(), decks(), {
-        version: VERSION, writeMs: ms, turnMs: ms, mode: m, wanted: w, adult: a, phase: phase === 'lobby' ? 'lobby' : 'deal',
+        version: VERSION, total: 0, writeMs: ms, turnMs: ms, mode: m, wanted: w, adult: a, phase: phase === 'lobby' ? 'lobby' : 'deal',
       });
       for (const p of players) Object.assign(p, blank());
     }
@@ -173,7 +196,7 @@ export class Game {
     if (!p) {
       if (this.s.players.length >= RULES.maxPlayers) return { error: 'full' };
       p = { id: 'p' + ++this.s.seat, secret, name, host, cards: [], ...blank() };
-      if (!['lobby', 'end'].includes(this.s.phase)) p.cards = deal(RULES.cards, this.rng);
+      if (!['lobby', 'end'].includes(this.s.phase)) p.cards = dealEven(1, this.rng, this.s.total).hands[0];
       this.s.players.push(p);
     }
     p.on = true;
@@ -202,8 +225,9 @@ export class Game {
   start() {
     if (!['lobby', 'end'].includes(this.s.phase) || this.on.length < RULES.minPlayers) return false;
     this.s.players = this.on;
-    for (const p of this.s.players) Object.assign(p, blank(), { cards: deal(RULES.cards, this.rng) });
-    Object.assign(this.s, fresh(), { phase: 'deal', round: 0 });
+    const even = dealEven(this.s.players.length, this.rng);
+    this.s.players.forEach((p, i) => Object.assign(p, blank(), { cards: even.hands[i] }));
+    Object.assign(this.s, fresh(), { phase: 'deal', round: 0, total: even.total });
     return (this.dirty = true);
   }
 
@@ -471,10 +495,10 @@ export class Game {
 
   /** In chill contano i voti, a parità i punti della lettera e poi il tempo; a tempo conta solo il tempo. */
   #order() {
-    const { entries, places, mode } = this.s;
+    const { entries, places, mode, special } = this.s;
     const faster = (a, b) => a.ms - b.ms || a.nth - b.nth;
     if (mode === 'race') entries.sort(faster);
-    else entries.sort((a, b) => b.valid - a.valid || b.yes - a.yes || a.no - b.no || points(b.letter) - points(a.letter) || faster(a, b));
+    else entries.sort((a, b) => b.valid - a.valid || b.yes - a.yes || a.no - b.no || points(b.letter, special) - points(a.letter, special) || faster(a, b));
     let free = places;
     for (const e of entries) e.win = e.valid && free-- > 0;
   }
@@ -550,7 +574,7 @@ export class Game {
     const me = this.player(id);
     const name = (pid) => this.player(pid)?.name ?? '';
     return {
-      code: s.code, phase: s.phase, round: s.round, version: VERSION,
+      code: s.code, phase: s.phase, round: s.round, version: VERSION, total: s.total,
       writeMs: s.writeMs, turnMs: s.turnMs, special: s.special, next: s.next, rule: this.rule,
       topic: ['deal', 'count', 'lobby'].includes(s.phase) ? '' : s.topic,
       left: Math.max(0, s.deadline - now),

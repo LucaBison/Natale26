@@ -6,7 +6,7 @@ Gioco di risposte veloci per 2-12 persone, ognuna con il suo telefono.
 
 ## Regole
 
-1. Ognuno riceve cinque lettere.
+1. Ognuno riceve cinque lettere. Le mani sono diverse ma hanno tutte lo stesso totale di punti.
 2. Esce un argomento. Hai pochi secondi per rispondere con una parola o una frase breve che inizia con una delle tue lettere: quella lettera è la carta che giochi.
 3. Chi passa il turno scarta la carta. Gli altri se la riprendono.
 4. Vince chi finisce le carte. Se finiscono in più persone nello stesso turno, vincono insieme.
@@ -18,7 +18,7 @@ Chi crea la stanza sceglie la modalità, il tempo per rispondere (dieci secondi,
 - Si arriva sempre in fondo al tempo. Allo scadere parte da sola la risposta che stavi scrivendo.
 - Si vota ogni risposta con ✓ o ✕, senza sapere di chi è. Non puoi votare la tua.
 - Passano le tre risposte con più ✓, purché abbiano più ✓ che ✕. A pari voti passa la lettera più difficile, e a pari punti la più veloce.
-- Punti delle lettere: 1 per A C I L P S, 2 per D M R T U, 3 per B F G V, 4 per E N O, 8 per Z, 10 per Q. Contano solo come spareggio.
+- Punti delle lettere: 1 per A C I L P S, 2 per D E M R T U, 3 per B F G V, 4 per N O, 8 per Z, 10 per Q. Contano solo come spareggio e per distribuire mani equilibrate. In «Al contrario!» E e O valgono 1.
 
 ### A tempo
 

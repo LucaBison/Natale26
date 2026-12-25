@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, RULES, SPECIALS, checkWord, deal, placesFor, points, writeTime } from '../js/engine.js';
+import { Game, RULES, SPECIALS, checkWord, deal, dealEven, placesFor, points, writeTime } from '../js/engine.js';
 import { GAPS, GAPS_18, TELE, TELE_18, TOPICS, TOPICS_18 } from '../js/topics.js';
 
 const setup = (n, hands, rules = {}) => {
@@ -91,7 +91,7 @@ test('a pari voti passa la lettera che vale di più, poi la più veloce', () => 
   g.tick(t);
   for (const p of ['p1', 'p2', 'p3', 'p4', 'p5']) voteAll(g, p, 'ape', 'bue', 'cane', 'dado', 'edera');
   settle(g, t + 1);
-  assert.deepEqual(g.s.entries.map((e) => [e.text, e.ms]), [['edera', 4900], ['bue', 2900], ['dado', 2000], ['ape', 4000], ['cane', 6000]]);
+  assert.deepEqual(g.s.entries.map((e) => [e.text, e.ms]), [['bue', 2900], ['dado', 2000], ['edera', 4900], ['ape', 4000], ['cane', 6000]]);
   assert.deepEqual(hands(g), [5, 4, 5, 4, 4]);
 });
 
@@ -587,4 +587,29 @@ test('ogni lettera del mazzo ha un punteggio', () => {
   const seen = new Set(Array.from({ length: 2000 }, () => deal()).flat());
   assert.equal(seen.size, 20);
   for (const l of seen) assert.ok(points(l) >= 1 && points(l) <= 10, l);
+});
+
+test('tutti partono con mani diverse e lo stesso totale di punti', () => {
+  const sum = (h) => h.reduce((t, l) => t + points(l), 0);
+  for (const n of [2, 6, 12]) {
+    for (let k = 0; k < 40; k++) {
+      const g = new Game({ code: '1234', topics: TOPICS });
+      for (let i = 0; i < n; i++) g.join('s' + i, 'G' + i, 0, i === 0);
+      assert.ok(g.start());
+      const all = g.s.players.map((p) => p.cards);
+      assert.deepEqual([...new Set(all.map(sum))], [g.s.total]);
+      assert.equal(new Set(all.map(String)).size, n);
+      for (const h of all) assert.equal(new Set(h).size, RULES.cards);
+      if (n < 12) { // chi entra a partita iniziata parte dallo stesso totale
+        const { id } = g.join('tardi', 'Tardi', 0);
+        assert.equal(g.player(id).cards.length, RULES.cards);
+        assert.ok(Math.abs(sum(g.player(id).cards) - g.s.total) <= 1);
+      }
+    }
+  }
+});
+
+test('al contrario la E e la O valgono 1, altrimenti 2 e 4', () => {
+  assert.deepEqual(['E', 'O', 'T', 'Z'].map((l) => points(l)), [2, 4, 2, 8]);
+  assert.deepEqual(['E', 'O', 'T', 'Z'].map((l) => points(l, 'reverse')), [1, 1, 2, 8]);
 });

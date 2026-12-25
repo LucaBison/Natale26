@@ -43,24 +43,24 @@ function show(id) {
 const scored = () => view.mode !== 'race';
 
 /** Una carta: il numero lo disegna il CSS, così il testo resta la sola lettera. */
-function card(tag, letter, props) {
+function card(tag, letter, props, special) {
   const el = h(tag, { textContent: letter, ...props });
-  if (scored()) el.dataset.points = points(letter);
+  if (scored()) el.dataset.points = points(letter, special);
   return el;
 }
 
-function cards(letters, mark = () => '') {
+function cards(letters, mark = () => '', special = '') {
   const all = [...letters];
-  const out = all.map((l) => card('div', l, { className: `card ${mark(l)}` }));
+  const out = all.map((l) => card('div', l, { className: `card ${mark(l)}` }, special));
   while (out.length < RULES.cards) out.push(h('div', { className: 'card gone', ariaHidden: 'true' }));
   return out;
 }
 
 /** Con regali e pescate si possono avere più di cinque carte: si stringono. */
-function fillHand(el, letters, mark) {
+function fillHand(el, letters, mark, special) {
   el.style.setProperty('--n', Math.max(RULES.cards, letters.length));
   el.classList.toggle('many', letters.length > RULES.cards);
-  el.replaceChildren(...cards(letters, mark));
+  el.replaceChildren(...cards(letters, mark, special));
 }
 
 /** Dice sì una volta sola per ogni lettera della lista: con i doppioni serve. */
@@ -324,13 +324,14 @@ function row(e, top) {
   const race = style === 'race';
   const tele = special === 'telepathy';
   const rival = !tele && outrun(e, top);
-  const letter = [` la ${e.letter}`, scored() ? h('sub', { textContent: points(e.letter) }) : null];
+  const worth = (x) => points(x.letter, special);
+  const letter = [` la ${e.letter}`, scored() ? h('sub', { textContent: worth(e) }) : null];
   const fate = tele ? [e.win ? ' scarta una carta' : ' tiene le sue carte']
     : e.bet ? (e.win ? [' rischia e scarta due carte'] : [' rischiava: riprende', ...letter, ' e pesca una carta'])
     : [e.win ? ' scarta' : ' riprende', ...letter];
   const why = e.contested ? (e.valid ? `. Contestata ma valida: ${tally(e)}` : `. Non vale: ${tally(e)}`)
-    : rival && points(rival.letter) > points(e.letter)
-      ? `. Pari voti con ${rival.by}, ma la ${rival.letter} vale ${points(rival.letter)} e la ${e.letter} ${points(e.letter)}`
+    : rival && worth(rival) > worth(e)
+      ? `. Pari voti con ${rival.by}, ma la ${rival.letter} vale ${worth(rival)} e la ${e.letter} ${worth(e)}`
     : rival ? `. Pari voti e punti con ${rival.by}, ma più tempo`
     : e.win && e.hidden ? '. Nessuno ha indovinato: via un’altra carta'
     : e.win && e.found ? `. ${e.found === 1 ? 'Ha indovinato una persona' : `Hanno indovinato in ${e.found}`}`
@@ -386,7 +387,7 @@ function outcome() {
   }
   if (phase === 'deal') {
     return ['Le tue cinque lettere', 'Quando siete tutti pronti esce l’argomento. Rispondi con una parola o una frase breve che inizia con una di queste.'
-      + (scored() ? ' Il numero dice quanto è difficile la lettera: a pari voti passa quella che vale di più.' : '')];
+      + (scored() ? ` Il numero dice quanto è difficile la lettera: a pari voti passa quella che vale di più.${view.total ? ` Avete tutti ${view.total} punti.` : ''}` : '')];
   }
 
   const left = !me.cards.length ? 'Se nessuno contesta, hai vinto.'
@@ -407,12 +408,13 @@ function outcome() {
     sub = left;
   } else {
     const rival = outrun(mine, top);
+    const worth = (x) => points(x.letter, special);
     title = won.length ? `Hai scartato ${letters(won)}, ${letters(lost)} no`
       : lost.length > 1 ? `${letters(lost).replace('la', 'La')} tornano da te` : `La ${mine.letter} torna da te`;
     sub = race && !mine.valid ? (view.players.filter((p) => p.on).length < 3 ? 'Siete d’accordo: la risposta non vale.' : `Per gli altri la tua risposta non vale: ${tally(mine)}.`)
       : race ? `Tu ${secs(mine)}, ma l’ultimo posto è andato a ${top.at(-1).by} in ${secs(top.at(-1))}.`
-      : rival && points(rival.letter) > points(mine.letter)
-        ? `Stessi voti di ${rival.by}, ma la sua ${rival.letter} vale ${points(rival.letter)} e la tua ${mine.letter} ${points(mine.letter)}.`
+      : rival && worth(rival) > worth(mine)
+        ? `Stessi voti di ${rival.by}, ma la sua ${rival.letter} vale ${worth(rival)} e la tua ${mine.letter} ${worth(mine)}.`
       : rival ? `Stessi voti e stessi punti di ${rival.by}, ma più tempo: tu ${secs(mine)}, ${rival.by} ${secs(rival)}.`
       : mine.valid ? `Valida, ma fuori dalle prime ${top.length}: ${tally(mine)}.`
       : mine.yes + mine.no ? `Non ha la maggioranza: ${tally(mine)}.` : 'Nessuno ha votato la tua risposta.';
@@ -451,7 +453,7 @@ function table(fresh) {
     $('table-hand').hidden = over && !me.cards.length;
     const back = once(entries.filter((e) => e.mine && !e.win).map((e) => e.letter));
     const got = once([me.swap?.into, me.drawn, ...me.received.map((g) => g.card)].filter(Boolean));
-    fillHand($('table-hand'), me.cards, (l) => (phase === 'deal' ? '' : got(l) ? 'new' : back(l) ? 'back' : ''));
+    fillHand($('table-hand'), me.cards, (l) => (phase === 'deal' ? '' : got(l) ? 'new' : back(l) ? 'back' : ''), view.next);
   }
   if (fresh) {
     $('table-words').hidden = !entries.length;
@@ -512,7 +514,7 @@ function announce() {
   $('next').hidden = !next;
   if (!next) return;
   $('next-name').textContent = `Prossimo turno: ${next.name}`;
-  $('next-text').textContent = next.text;
+  $('next-text').textContent = next.text + (view.next === 'reverse' && scored() ? ' Solo in questo turno E e O valgono 1 punto.' : '');
   $('bet').hidden = view.next !== 'allin';
   $('bet-safe').setAttribute('aria-pressed', String(!view.me.nextBet));
   $('bet-risk').setAttribute('aria-pressed', String(!!view.me.nextBet));
@@ -587,7 +589,7 @@ function waiting() {
   const risk = view.next === 'allin' && (me.nextBet ? 'Rischi: due carte via, o una in più.' : 'Giochi sul sicuro.');
   $('hint').textContent = gifts().join(' ') || risk || next?.short || 'Si parte quando ci siete tutti.';
   const got = once(me.received.map((g) => g.card));
-  fillHand($('play-hand'), me.cards, (l) => (got(l) ? 'new' : ''));
+  fillHand($('play-hand'), me.cards, (l) => (got(l) ? 'new' : ''), view.next);
   $('force').hidden = !me.host || !missing.length;
   $('fill').style.transform = '';
   show('play');
@@ -667,7 +669,7 @@ function write(fresh) {
   $('special').textContent = me.bet ? `${label} Rischi` : label;
   if (fresh) {
     $('word').value = '';
-    fillHand($('play-hand'), me.cards);
+    fillHand($('play-hand'), me.cards, undefined, special);
     if (phase === 'write') {
       topicAt = performance.now() - Math.max(0, view.turnMs - view.left);
       $('topic').textContent = topic;
