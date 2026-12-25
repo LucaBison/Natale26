@@ -13,7 +13,7 @@
   <link rel="icon" href="icona.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icona-180.png">
   <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=17">
+  <link rel="stylesheet" href="css/style.css?v=18">
 </head>
 <body>
   <p id="status" role="status" hidden></p>
@@ -163,10 +163,12 @@
   <main id="play" class="screen play" hidden>
     <div id="fill" aria-hidden="true"></div>
     <div class="col">
-      <p id="special"></p>
-      <div class="play-head">
-        <h2 id="topic" aria-live="assertive"></h2>
-        <span id="seconds" role="timer"></span>
+      <div id="play-top">
+        <p id="special"></p>
+        <div class="play-head">
+          <h2 id="topic" aria-live="assertive"></h2>
+          <span id="seconds" role="timer"></span>
+        </div>
       </div>
       <form id="write" autocomplete="off">
         <input id="word" aria-label="La tua risposta" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" enterkeyhint="send">
@@ -207,12 +209,12 @@
   <!-- A ogni aggiornamento aumenta v ovunque in questa pagina: così nessun telefono mescola file vecchi e nuovi. -->
   <script type="importmap">
     { "imports": {
-      "./js/relay.js": "./js/relay.js?v=17",
-      "./js/engine.js": "./js/engine.js?v=17",
-      "./js/net.js": "./js/net.js?v=17",
-      "./js/topics.js": "./js/topics.js?v=17"
+      "./js/relay.js": "./js/relay.js?v=18",
+      "./js/engine.js": "./js/engine.js?v=18",
+      "./js/net.js": "./js/net.js?v=18",
+      "./js/topics.js": "./js/topics.js?v=18"
     } }
   </script>
-  <script type="module" src="js/app.js?v=17"></script>
+  <script type="module" src="js/app.js?v=18"></script>
 </body>
 </html>

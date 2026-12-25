@@ -36,7 +36,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function show(id) {
   if (!$(id).hidden) return;
   for (const s of screens) $(s).hidden = s !== id;
-  scrollTo(0, 0);
+  $(id).scrollTop = 0;
 }
 
 /** I punti servono solo a pari voti, quindi solo in chill. */
@@ -91,6 +91,17 @@ function fit() {
   document.documentElement.style.setProperty('--top', `${vv.offsetTop}px`);
 }
 if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
+addEventListener('resize', () => sizeTopic());
+
+/** Lo spazio sopra il campo è fisso: è il testo che prende la misura più grande che ci sta. */
+function sizeTopic() {
+  if ($('play').hidden) return;
+  const topic = $('topic');
+  const room = $('play-top').clientHeight - ($('special').offsetHeight ? $('special').offsetHeight + 6 : 0);
+  let size = $('play').dataset.step === 'count' ? room / .8 : Math.min(44, Math.max(26, innerWidth * .08));
+  do topic.style.setProperty('--fs', `${size}px`);
+  while ((topic.offsetHeight > room || topic.scrollWidth > topic.clientWidth) && (size -= 1) >= 14);
+}
 
 // ----------------------------------------------------------------- inizio
 
@@ -574,12 +585,13 @@ function waiting() {
   const next = SPECIAL[view.next];
   $('special').textContent = next?.name ?? '';
   const risk = view.next === 'allin' && (me.nextBet ? 'Rischi: due carte via, o una in più.' : 'Giochi sul sicuro.');
-  $('hint').textContent = gifts().join(' ') || risk || next?.short || 'L’argomento esce quando ci siete tutti.';
+  $('hint').textContent = gifts().join(' ') || risk || next?.short || 'Si parte quando ci siete tutti.';
   const got = once(me.received.map((g) => g.card));
   fillHand($('play-hand'), me.cards, (l) => (got(l) ? 'new' : ''));
   $('force').hidden = !me.host || !missing.length;
   $('fill').style.transform = '';
   show('play');
+  sizeTopic();
 }
 $('force').addEventListener('click', () => {
   $('word').focus({ preventScroll: true });
@@ -652,20 +664,21 @@ function write(fresh) {
   }
   refusals = n;
   $('force').hidden = true;
-  $('special').textContent = me.bet ? `${label} Stai rischiando` : label;
+  $('special').textContent = me.bet ? `${label} Rischi` : label;
   if (fresh) {
     $('word').value = '';
     fillHand($('play-hand'), me.cards);
     if (phase === 'write') {
       topicAt = performance.now() - Math.max(0, view.turnMs - view.left);
       $('topic').textContent = topic;
-      $('topic').classList.toggle('long', topic.length > 34);
       if (!done()) navigator.vibrate?.(60);
     }
     show('play');
     if (!done()) $('word').focus({ preventScroll: true });
   }
   $('play').dataset.step = phase === 'count' ? 'count' : done() ? 'sent' : 'write';
+  if (phase === 'count') $('topic').textContent = String(Math.max(1, Math.ceil(view.left / 1000)));
+  sizeTopic();
   if (phase === 'count') $('hint').textContent = SPECIAL[special]?.short ?? '';
   else if (done()) {
     const all = given();

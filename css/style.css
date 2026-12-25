@@ -36,7 +36,9 @@ button { cursor: pointer; touch-action: manipulation; }
 .paper :focus-visible { outline-color: var(--rosso); }
 #table-title:focus { outline: none; }
 
-.screen { min-height: 100dvh; }
+/* Scorre la schermata, non la pagina: così la barra del browser non va e viene spostando tutto. */
+html, body { height: 100%; overflow: hidden; }
+.screen { height: 100dvh; overflow-y: auto; }
 .col { width: 100%; max-width: 34rem; margin-inline: auto; padding-inline: var(--pad); }
 .lead { font-size: 1.125rem; }
 
@@ -47,6 +49,7 @@ button { cursor: pointer; touch-action: manipulation; }
     linear-gradient(var(--quadretto) 1px, transparent 1px) 0 0 / 22px 22px,
     linear-gradient(90deg, var(--quadretto) 1px, transparent 1px) 0 0 / 22px 22px,
     var(--carta);
+  background-attachment: local;
 }
 .paper > .col { flex: 1; padding-block: calc(1.75rem + env(safe-area-inset-top)) 2rem; }
 
@@ -248,8 +251,8 @@ h1 {
 .play {
   position: fixed;
   inset: var(--top, 0) 0 auto;
+  --head: clamp(6rem, 29vw, 10.5rem);
   height: var(--vh);
-  min-height: 0;
   overflow: hidden;
   background: var(--blu);
   color: #fff;
@@ -257,11 +260,13 @@ h1 {
 /* Lo sfondo è il timer: il rosso sale e a zero ha coperto il blu. */
 #fill { position: absolute; inset: 0; background: var(--rosso); transform: scaleY(0); transform-origin: bottom; }
 .play .col { position: relative; height: 100%; display: flex; flex-direction: column; gap: .75rem; padding-block: calc(1rem + env(safe-area-inset-top)) 1rem; }
+/* Altezza fissa, uguale con o senza tastiera e per ogni argomento: il campo sotto non si muove mai. */
+#play-top { height: var(--head); display: flex; flex-direction: column; gap: .35rem; }
 .play-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: start; }
-#topic { font-size: clamp(1.625rem, 8vw, 2.75rem); font-stretch: 82%; }
-#topic.long { font-size: clamp(1.375rem, 6.6vw, 2.25rem); }
+#topic { font-size: var(--fs, 1.5rem); font-stretch: 82%; }
 #seconds { min-width: 2ch; text-align: right; font-weight: 900; font-stretch: 82%; font-size: clamp(3rem, 15vw, 5rem); line-height: .8; font-variant-numeric: tabular-nums; }
-.play[data-step='count'] #topic, .play[data-step='count'] #topic.long { font-size: clamp(5rem, calc(var(--vh) * .3), 12rem); font-stretch: 100%; line-height: .8; }
+.play[data-step='count'] #topic { font-stretch: 100%; line-height: .8; }
+.play .col > * { flex: none; }
 #write { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: end; }
 #word {
   width: 100%;
@@ -284,7 +289,9 @@ h1 {
 .play .hand { width: 100%; }
 .play .card { border-color: #fff; aspect-ratio: auto; height: clamp(3.75rem, calc(var(--vh) * .16), 7rem); font-size: min(var(--letter), 3.4rem, max(2.25rem, var(--vh) * .11)); }
 .play .card.gone { border-color: rgb(255 255 255 / .5); }
-#force { align-self: start; }
+/* In attesa il campo è vuoto: al suo posto, sempre sopra la tastiera, c'è il comando di chi ospita. */
+.play[data-step='wait'] #word { border-color: transparent; }
+#force { position: absolute; top: calc(1.75rem + env(safe-area-inset-top) + var(--head)); min-height: 3.5rem; }
 
 /* ---- voto ---- */
 #vote-topic { font-size: clamp(1.75rem, 7.6vw, 2.5rem); font-stretch: 88%; margin-bottom: .75rem; }
