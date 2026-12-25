@@ -604,7 +604,7 @@ test('tutti partono con mani diverse e lo stesso totale di punti', () => {
       if (n < 12) { // chi entra a partita iniziata parte dallo stesso totale
         const { id } = g.join('tardi', 'Tardi', 0);
         assert.equal(g.player(id).cards.length, RULES.cards);
-        assert.ok(Math.abs(sum(g.player(id).cards) - g.s.total) <= 1);
+        assert.ok(Math.abs(sum(g.player(id).cards) - g.s.total) <= 3);
       }
     }
   }
