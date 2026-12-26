@@ -1250,15 +1250,3 @@ export const TELE_18 = [
   'Una verdura con un doppio senso',
   'Un animale per descrivere un amante',
 ];
-
-// La vibe di ogni turno: come deve suonare la risposta. La giudica chi vota, il gioco non controlla.
-export const VIBES = [
-  'meme', 'serio', 'lunghissssssimo', 'parola singola', 'poetico',
-  'drammatico', 'assurdo', 'passivo-aggressivo', 'da nonna', 'da telegiornale',
-];
-
-// Quelle delle stanze 18+.
-export const VIBES_18 = [
-  'meme', 'serio', 'lunghissssssimo', 'parola singola', 'poetico',
-  'drammatico', 'assurdo', 'malizioso', 'da ex', 'senza filtri',
-];

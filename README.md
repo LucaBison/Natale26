@@ -41,10 +41,6 @@ Chi crea la stanza sceglie la modalità, il tempo per rispondere (dieci secondi,
 
 Finché c'è tempo si può modificare la risposta già inviata e premere «Cambia». Conta il tempo nuovo. Una modifica non confermata non vale: resta la risposta inviata. In «Vale doppio!» si cambia la seconda.
 
-### Vibe
-
-Ogni turno chiede anche una vibe, scelta a caso: «meme», «serio», «lunghissssssimo», «parola singola»… Compare in un banner sotto l'argomento mentre si scrive, si vota e si leggono i risultati. Il gioco non la controlla: la giudica chi vota o chi contesta. In «Telepatia!» non c'è. L'elenco è in `js/topics.js`.
-
 ### Round speciali
 
 Ne arriva uno ogni tre turni, annunciato nel turno prima. Chi crea la stanza può cambiare la frequenza: da 0 (nessuno) a 1 (tutti i turni), fino a uno ogni 10. Escono tutti i tipi prima di ripetersi.

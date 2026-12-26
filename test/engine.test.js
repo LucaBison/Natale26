@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, RULES, SPECIALS, STAKES, checkPlay, checkWord, deal, dealEven, mask, placesFor, points, writeTime } from '../js/engine.js';
 import { IDEAS, idea } from '../js/ideas.js';
-import { GAPS, GAPS_18, TELE, TELE_18, TOPICS, TOPICS_18, VIBES, VIBES_18 } from '../js/topics.js';
+import { GAPS, GAPS_18, TELE, TELE_18, TOPICS, TOPICS_18 } from '../js/topics.js';
 
 const setup = (n, hands, rules = {}) => {
   const g = new Game({ code: '1234', topics: TOPICS, gaps: GAPS, tele: TELE, ...rules });
@@ -806,36 +806,6 @@ test('una stanza salvata prima di questa scelta resta a uno ogni 3', () => {
   assert.equal(new Game({ topics: TOPICS, state: old }).s.every, 3);
 });
 
-test('ogni turno ha una vibe, tranne Telepatia: escono tutte prima di ripetersi', () => {
-  const g = setup(3, null, { vibes: VIBES, every: 2 });
-  const seen = [];
-  let t = 0;
-  for (let round = 1; round <= 70; round++) {
-    const w = toWrite(g, t);
-    const { topic, vibe } = g.view('p1', w);
-    assert.ok(topic);
-    if (g.s.special === 'telepathy') assert.equal(vibe, '');
-    else { assert.ok(VIBES.includes(vibe)); seen.push(vibe); }
-    t = w + g.s.turnMs + RULES.graceMs + 1;
-    alive(g, t); g.tick(t); g.tick(t + 1);
-    t += 10;
-  }
-  for (let i = 0; i + 10 <= seen.length; i += 10) assert.equal(new Set(seen.slice(i, i + 10)).size, 10);
-  assert.ok(seen.every((x, i) => x !== seen[i - 1]));
-  g.s.phase = 'deal';
-  assert.equal(g.view('p1', t).vibe, '');
-  for (const list of [VIBES, VIBES_18]) assert.equal(new Set(list).size, 10);
-});
-
-test('una stanza salvata prima delle vibe continua a funzionare', () => {
-  const g = setup(3);
-  const old = structuredClone(g.s);
-  delete old.vibeDeck; delete old.vibe;
-  const again = new Game({ topics: TOPICS, gaps: GAPS, tele: TELE, vibes: VIBES, state: old });
-  toWrite(again, 0);
-  assert.ok(VIBES.includes(again.s.vibe));
-});
-
 test('la risposta inviata si può cambiare finché c’è tempo, e conta il tempo nuovo', () => {
   const g = setup(3);
   const t = toWrite(g, 0);
@@ -864,9 +834,10 @@ test('nel doppio si cambia una risposta senza toccare l’altra', () => {
   assert.deepEqual(g.player('p1').answers.map((a) => a.text), ['ape', 'cane']);
 });
 
-test('una stanza aperta con più vibe di adesso continua a funzionare', () => {
-  const g = setup(3, null, { vibes: VIBES });
-  g.s.vibeDeck = [2, 40, 51];
-  toWrite(g, 0);
-  assert.equal(g.s.vibe, VIBES[2]);
+test('una stanza aperta quando c’erano le vibe continua senza', () => {
+  const g = setup(3);
+  Object.assign(g.s, { vibe: 'meme', lastVibe: 'meme', vibeDeck: [1, 2] });
+  const t = toWrite(new Game({ topics: TOPICS, state: g.s }), 0);
+  assert.ok(g.s.topic);
+  assert.ok(!('vibe' in g.view('p1', t)));
 });

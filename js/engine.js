@@ -192,15 +192,15 @@ export const SPECIALS = ['double', 'swap', 'complete', 'gift', 'telepathy', 'all
 export const VERSION = 13;
 
 const fresh = () => ({
-  topic: '', vibe: '', deadline: 0, entries: [], votes: {}, guesses: {}, contest: null, places: 0, from: 0, closeAt: 0, base: 0,
+  topic: '', deadline: 0, entries: [], votes: {}, guesses: {}, contest: null, places: 0, from: 0, closeAt: 0, base: 0,
   special: '', next: '',
 });
-const decks = () => ({ bag: [], deck: [], gapDeck: [], teleDeck: [], vibeDeck: [] });
+const decks = () => ({ bag: [], deck: [], gapDeck: [], teleDeck: [] });
 
 export class Game {
-  constructor({ code, topics, gaps = [], tele = [], vibes = [], writeMs = RULES.writeMs, mode = 'chill', wanted = RULES.places, adult = false, stakes = false, every = RULES.specialEvery, idea = () => '', rng = Math.random, state = null }) {
+  constructor({ code, topics, gaps = [], tele = [], writeMs = RULES.writeMs, mode = 'chill', wanted = RULES.places, adult = false, stakes = false, every = RULES.specialEvery, idea = () => '', rng = Math.random, state = null }) {
     this.rng = rng;
-    Object.assign(this, { topics, gaps, tele, vibes, idea });
+    Object.assign(this, { topics, gaps, tele, idea });
     this.s = state ?? {
       code, writeMs, turnMs: writeMs, mode, wanted, adult, stakes, every, phase: 'lobby', round: 0,
       players: [], seat: 0, total: 0, version: VERSION, pot: 0, bank: 0, ante: 0, ideas: [], ...fresh(), ...decks(),
@@ -579,8 +579,6 @@ export class Game {
       topic: next === 'complete' ? this.#drawFrom('gapDeck', this.gaps)
         : next === 'telepathy' ? this.#drawFrom('teleDeck', this.tele)
         : this.#drawFrom('deck', this.topics),
-      vibe: next === 'telepathy' || !this.vibes.length ? ''
-        : (this.s.lastVibe = this.#drawFrom('vibeDeck', this.vibes, this.s.lastVibe)),
       turnMs: next === 'double' ? Math.ceil((writeMs * RULES.doubleTime) / 1000) * 1000 : writeMs,
       places: placesFor(this.on.length, this.s.wanted),
     });
@@ -594,13 +592,8 @@ export class Game {
     this.#go('count', now + RULES.countMs);
   }
 
-  /** `last` è l'ultimo uscito: a mazzo finito non deve ripartire da quello. */
-  #drawFrom(name, list, last) {
-    this.s[name] = (this.s[name] ?? []).filter((i) => i < list.length); // l'elenco può essersi accorciato
-    if (!this.s[name].length) {
-      this.s[name] = shuffle(list.keys(), this.rng);
-      if (list[this.s[name].at(-1)] === last) this.s[name].reverse();
-    }
+  #drawFrom(name, list) {
+    if (!this.s[name].length) this.s[name] = shuffle(list.keys(), this.rng);
     return list[this.s[name].pop()];
   }
 
@@ -737,7 +730,6 @@ export class Game {
       code: s.code, phase: s.phase, round: s.round, version: VERSION, total: s.total,
       writeMs: s.writeMs, turnMs: s.turnMs, special: s.special, next: s.next, rule: this.rule,
       topic: ['deal', 'count', 'lobby'].includes(s.phase) ? '' : s.topic,
-      vibe: ['deal', 'count', 'lobby'].includes(s.phase) ? '' : s.vibe,
       left: Math.max(0, s.deadline + (me && !this.#answered(me) ? me.bonus : 0) - now),
       stakes: s.stakes, pot: s.pot, ante: s.phase === 'lobby' ? this.#ante() : s.ante,
       prices: s.stakes && { renew: this.price('renew'), aid: this.price('aid') },
