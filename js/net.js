@@ -175,6 +175,7 @@ export class HostSession extends Session {
   play(id, m, now) {
     if (m?.t === 'ready') this.game.ready(id);
     else if (m?.t === 'word') this.game.word(id, m.v?.text ?? m.v, now, m.v?.ms, m.v?.at);
+    else if (m?.t === 'over') this.game.over(id, m.v);
     else if (m?.t === 'contest') this.game.contest(id, m.v);
     else if (m?.t === 'swap') this.game.swap(id, m.v?.out, m.v?.into);
     else if (m?.t === 'gift') this.game.gift(id, m.v?.card, m.v?.to);
@@ -327,6 +328,16 @@ export class GuestSession extends Session {
   }
 
   act(t, v) { if (this.conn?.open) this.conn.send({ t, v }); }
+
+  /** Una parola non è ancora arrivata: se di là non risponde nessuno il collegamento è morto, e si rifà. */
+  check() {
+    if (!this.here) return; // si sta già ricollegando
+    if (Date.now() - this.last > 2_500) {
+      this.onStatus('lost');
+      return this.open();
+    }
+    if (this.conn?.open) this.conn.send({ t: 'ping' });
+  }
 
   close() {
     this.closed = true;

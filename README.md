@@ -37,6 +37,10 @@ Chi crea la stanza sceglie la modalità, il tempo per rispondere (dieci secondi,
 - Mentre si scrive si possono comprare tre aiuti, uno per tipo a turno, ognuno per il 15% del palio: **Idea** mostra solo l'inizio delle parole di una possibile risposta, **Tempo** allunga il turno della metà solo per chi lo compra, **Jolly** permette di scrivere qualsiasi parola, anche senza avere la lettera, e gioca la carta più difficile.
 - Quello che si paga va nel palio. Una contestazione riuscita rifà i conti del turno e rimborsa le lettere cambiate nel frattempo.
 
+### Se la rete va e viene
+
+Una parola senza conferma resta «Invio in corso…» e si rimanda da sola finché arriva; se il collegamento è caduto, si rifà. Allo scadere si aspettano al massimo 4 secondi le parole ancora in viaggio.
+
 ### Cambiare risposta
 
 Finché c'è tempo si può modificare la risposta già inviata e premere «Cambia». Conta il tempo nuovo. Una modifica non confermata non vale: resta la risposta inviata. In «Vale doppio!» si cambia la seconda.

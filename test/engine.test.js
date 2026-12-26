@@ -841,3 +841,36 @@ test('una stanza aperta quando c’erano le vibe continua senza', () => {
   assert.ok(g.s.topic);
   assert.ok(!('vibe' in g.view('p1', t)));
 });
+
+test('una parola rimandata non conta due volte e fa ripartire la conferma', () => {
+  const g = setup(3);
+  const t = toWrite(g, 0);
+  assert.ok(g.word('p1', 'ape', t + 1000, 1000, 0));
+  g.dirty = false;
+  assert.equal(g.word('p1', 'ape', t + 1700, 1000, 0), false);
+  assert.equal(g.dirty, true);
+  assert.deepEqual(g.player('p1').answers.map((a) => [a.text, a.ms]), [['ape', 1000]]);
+});
+
+test('allo scadere si chiude appena tutti hanno mandato tutto, altrimenti si aspetta chi ha la rete lenta', () => {
+  const g = setup(3);
+  const t = toWrite(g, 0);
+  const end = t + RULES.writeMs;
+  g.word('p1', 'ape', t + 1000, 1000, 0);
+  g.over('p1', g.s.round); g.over('p2', g.s.round);
+  alive(g, end + 2500); g.tick(end + 2500);
+  assert.equal(g.s.phase, 'write'); // manca p3
+  assert.ok(g.word('p3', 'bue', end + 2600, 9900, 0)); // in ritardo, ma vale con il suo tempo
+  assert.equal(g.player('p3').answers[0].ms, 9900);
+  g.over('p3', g.s.round);
+  g.tick(end + 2700);
+  assert.equal(g.s.phase, 'vote');
+  const slow = setup(3);
+  const u = toWrite(slow, 0);
+  slow.over('p1', 99); // un altro turno: non conta
+  assert.equal(slow.player('p1').over, false);
+  slow.word('p1', 'ape', u + 100);
+  const last = u + RULES.writeMs + RULES.graceMs;
+  alive(slow, last); slow.tick(last);
+  assert.equal(slow.s.phase, 'vote'); // più di così non si aspetta nessuno
+});

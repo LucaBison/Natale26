@@ -301,7 +301,7 @@ function render(v, back = false) {
   if (back) {
     if (chosen != null && !fresh) session.act(['lobby', 'end'].includes(v.phase) ? 'enter' : 'stake', chosen);
     if (tapped === v.round && !v.me.ready) session.act('ready');
-    if (v.phase === 'write' && !fresh) for (const a of outbox) if (v.me.answers[a.at]?.text !== a.text) session.act('word', a);
+    if (v.phase === 'write' && !fresh) for (const a of pending()) session.act('word', a);
     if (v.phase === 'guess' && !fresh) for (const [id, who] of Object.entries(hunches)) session.act('guess', { id, who });
     if (v.phase === 'vote' && !fresh) for (const [id, yes] of Object.entries(picks)) session.act('vote', { id, yes });
   }
@@ -789,6 +789,8 @@ function given() {
   for (const o of outbox) all[o.at] = o;
   return all;
 }
+/** Inviate da qui, ma chi ospita non le ha ancora confermate. */
+const pending = () => outbox.filter((o) => view.me.answers[o.at]?.text !== o.text);
 const done = () => given().length >= view.me.limit;
 /** Il posto della risposta che sto scrivendo: la prossima, o l'ultima se le ho già date tutte. */
 const slot = () => (done() ? given().length - 1 : given().length);
@@ -815,6 +817,7 @@ function write(fresh) {
     $('word').value = '';
     fillHand($('play-hand'), me.cards, undefined, special);
     if (phase === 'write') {
+      if (early) freshKeys();
       topicAt = performance.now() - Math.max(0, view.turnMs - view.left);
       $('topic').textContent = topic;
       if (!done()) navigator.vibrate?.(60);
@@ -833,7 +836,7 @@ function write(fresh) {
     $('word').value = all.at(-1).text;
     lift('');
     const what = all.length > 1 ? 'Inviate tutte e due' : `Inviata in ${secs(all[0])}`;
-    $('hint').textContent = denied ? `«${denied}» c’è già. Resta «${all.at(-1).text}».` : `${what}. ${view.mode === 'race' && special !== 'telepathy' ? freePlaces() : view.longer.length ? `${list(view.longer)} ha${view.longer.length > 1 ? 'nno' : ''} comprato tempo.` : timeUp === view.round ? '' : `Puoi ancora cambiar${all.length > 1 ? 'e la seconda' : 'la'}.`}`;
+    $('hint').textContent = denied ? `«${denied}» c’è già. Resta «${all.at(-1).text}».` : pending().length ? 'Invio in corso…' : `${what}. ${view.mode === 'race' && special !== 'telepathy' ? freePlaces() : view.longer.length ? `${list(view.longer)} ha${view.longer.length > 1 ? 'nno' : ''} comprato tempo.` : timeUp === view.round ? '' : `Puoi ancora cambiar${all.length > 1 ? 'e la seconda' : 'la'}.`}`;
   } else typing();
 }
 
@@ -882,8 +885,8 @@ function freePlaces() {
   return n === 0 ? 'Posti finiti.' : n === 1 ? 'Resta 1 posto.' : `Restano ${n} posti.`;
 }
 $('word').addEventListener('input', () => {
-  if (view?.phase !== 'write') $('word').value = '';
-  else if (done()) {
+  if (view?.phase !== 'write') { early = true; return; } // il campo si svuota quando esce l'argomento
+  if (done()) {
     if (timeUp === view.round) $('word').value = given().at(-1).text;
     else { editing = true; denied = ''; }
   }
@@ -901,9 +904,34 @@ function submit() {
   editing = false;
   $('word').value = '';
   session.act('word', answer);
-  if (view.phase === 'write') write(false);
+  if (view.phase !== 'write') return;
+  write(false);
+  if (!done()) freshKeys();
 }
 $('write').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
+// Si invia appena il dito tocca il tasto: un tocco un po' mosso non diventa un clic e la parola non partirebbe.
+$('send').addEventListener('pointerdown', submit);
+// Alcune tastiere, al posto di Invio, scrivono un a capo.
+$('word').addEventListener('beforeinput', (e) => { if (e.inputType === 'insertLineBreak') { e.preventDefault(); submit(); } });
+
+/** Su Android la tastiera può ricordarsi quello che c'era nel campo e riscriverlo: riprendendo il fuoco riparte da zero. */
+let early = false; // qualcuno ha scritto prima che uscisse l'argomento
+function freshKeys() {
+  early = false;
+  if (!/Android/i.test(navigator.userAgent) || document.activeElement !== $('word')) return;
+  $('word').blur();
+  $('word').focus({ preventScroll: true });
+}
+
+/** Una parola senza conferma si rimanda finché arriva; allo scadere si dice a chi ospita che da qui è tutto. */
+function resend() {
+  if (!session || view?.phase !== 'write') return;
+  const late = pending();
+  for (const a of late) session.act('word', a);
+  if (view?.phase === 'write' && timeUp === view.round) session.act('over', view.round);
+  if (late.length) session.check?.();
+}
+setInterval(resend, 700);
 // Toccare altrove non toglie il fuoco al campo, e se lo perde lo riprende: la tastiera resta aperta.
 for (const type of ['pointerdown', 'mousedown']) {
   $('play').addEventListener(type, (e) => { if (e.target !== $('word')) e.preventDefault(); });
@@ -1026,6 +1054,7 @@ function clock() {
       if (done()) write(false);
       else typing();
       aids();
+      session.act('over', view.round);
     }
   }
 }

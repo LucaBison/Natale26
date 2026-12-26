@@ -5,12 +5,12 @@ export const RULES = {
   writeMs: 10_000, // tempo per scrivere la parola, se chi crea la stanza non lo cambia
   minWrite: 5, // secondi
   maxWrite: 60,
-  graceMs: 1_500, // margine per le parole ancora in viaggio sulla rete
+  graceMs: 4_000, // quanto si aspetta, al massimo, una parola ancora in viaggio sulla rete
   countMs: 3_000, // 3, 2, 1
   places: 3, // risposte che passano a ogni turno
   maxPlaces: 6,
   settleMs: 800, // attesa dopo l'ultimo voto o l'ultimo posto, per i tocchi sbagliati e la rete
-  lagMs: 1_500, // ritardo di rete massimo che si riconosce a chi risponde
+  lagMs: 4_000, // ritardo di rete massimo che si riconosce a chi risponde
   specialEvery: 3, // ogni quanti turni arriva un round speciale, se chi crea la stanza non cambia
   maxEvery: 10,
   doubleTime: 1.5, // «Vale doppio!»: quanto tempo in più
@@ -401,7 +401,8 @@ export class Game {
     if (!old && this.#answered(p)) return false;
     if (now > this.s.deadline + (this.#answered(p) ? 0 : p.bonus) + RULES.graceMs) return false;
     const c = checkPlay(text, minus(p.cards, p.answers.filter((a) => a !== old).map((a) => a.letter)), this.rule, p.aids.jolly);
-    if (!c.ok || old?.text === c.word) return false;
+    if (!c.ok) return false;
+    if (old?.text === c.word) return !(this.dirty = true); // già arrivata: si rimanda la conferma
     const before = this.#answers().filter((a) => a !== old);
     if (this.s.special !== 'telepathy' && before.some((a) => same(a.text, c.word))) {
       p.refused = { word: c.word, n: (p.refused?.n ?? 0) + 1 };
@@ -415,6 +416,12 @@ export class Game {
       this.s.closeAt ||= now + RULES.settleMs;
     }
     return (this.dirty = true);
+  }
+
+  /** Il telefono di questo giocatore ha finito il tempo e mandato tutto: quando l'hanno fatto tutti si chiude. */
+  over(id, round) {
+    const p = this.player(id);
+    if (p && this.s.phase === 'write' && round === this.s.round) p.over = true;
   }
 
   #answers() { return this.s.players.flatMap((p) => p.answers); }
@@ -536,7 +543,7 @@ export class Game {
       const full = this.s.mode === 'race'
         && ((this.s.closeAt && now >= this.s.closeAt) || on.every((p) => this.#answered(p)));
       const bonus = Math.max(0, ...on.filter((p) => !this.#answered(p)).map((p) => p.bonus)); // si aspetta chi ha comprato tempo
-      if (full || now >= deadline + bonus + RULES.graceMs) this.#closeWrite();
+      if (full || on.every((p) => p.over) || now >= deadline + bonus + RULES.graceMs) this.#closeWrite();
     } else if (phase === 'vote') {
       if (this.#settled(now, on.every((p) => this.#voted(p.id)))) this.#closeVote();
     } else if (phase === 'guess') {
@@ -768,7 +775,7 @@ export class Game {
 }
 
 const blank = () => ({
-  ready: false, answers: [], refused: null, passed: false,
+  ready: false, answers: [], over: false, refused: null, passed: false,
   offer: null, swap: null, mayGift: false, gift: null, extra: false, picked: null, bet: false, nextBet: false, drawn: null,
   stake: 0, nextStake: 0, gain: 0, prize: 0, spent: 0, refund: 0, renewed: null, aids: {}, bonus: 0,
 });
