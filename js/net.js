@@ -6,6 +6,7 @@ import { idea } from './ideas.js';
 import { GAPS, GAPS_18, TELE, TELE_18, TOPICS, TOPICS_18, VIBES, VIBES_18 } from './topics.js';
 import { BROKERS, dial, listen } from './relay.js';
 
+// Il gioco si chiamava Scartalettere: i nomi interni restano, così non si perdono stanze e nomi salvati.
 const PREFIX = 'scartalettere-';
 const SAVE = 'scartalettere-stanza';
 const MAX_AGE = 3 * 60 * 60 * 1000;

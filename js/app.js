@@ -470,9 +470,9 @@ function row(e, top) {
 }
 
 async function share(url) {
-  const text = `Giochiamo a Scartalettere. Stanza ${view.code}:`;
+  const text = `Giochiamo a Send it. Stanza ${view.code}:`;
   try {
-    if (navigator.share) return await navigator.share({ title: 'Scartalettere', text, url });
+    if (navigator.share) return await navigator.share({ title: 'Send it', text, url });
     await navigator.clipboard.writeText(url);
     $('share').textContent = 'Link copiato';
     setTimeout(() => { $('share').textContent = 'Manda il link'; }, 2_000);

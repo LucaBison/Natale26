@@ -1,4 +1,4 @@
-# Scartalettere
+# Send it
 
 Gioco di risposte veloci per 2-12 persone, ognuna con il suo telefono.
 
