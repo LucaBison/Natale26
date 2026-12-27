@@ -263,6 +263,14 @@
       "./js/topics.js": "./js/topics.js?v=30"
     } }
   </script>
-  <script type="module" src="js/app.js?v=30"></script>
+  <script type="module">
+    // Il gioco si è spostato su /SendIt/. Appena quell'indirizzo risponde, i vecchi link ci portano da soli,
+    // codice della stanza compreso. Finché non risponde, si gioca qui come prima.
+    const home = '/SendIt/';
+    const moved = await fetch(`${home}?t=${Date.now()}`, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout?.(4000) })
+      .then((r) => r.ok, () => false);
+    if (moved) location.replace(home + location.search + location.hash);
+    else import('./js/app.js?v=30');
+  </script>
 </body>
 </html>

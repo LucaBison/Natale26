@@ -2,7 +2,7 @@
 
 Gioco di risposte veloci per 2-12 persone, ognuna con il suo telefono.
 
-**Gioca: https://lucabison.github.io/Natale26/**
+**Il gioco si è spostato: https://lucabison.github.io/SendIt/** (codice in [LucaBison/SendIt](https://github.com/LucaBison/SendIt)). Da qui i vecchi link ci portano da soli.
 
 ## Regole
 
